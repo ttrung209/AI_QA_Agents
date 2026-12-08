@@ -16,6 +16,7 @@ interface NavbarProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
   settings: PortalSettings;
+  serverKeyConfigured: boolean;
   onOpenSettings: () => void;
   testCaseCount: number;
   openBugCount: number;
@@ -26,12 +27,13 @@ export function Navbar({
   activeTab,
   onTabChange,
   settings,
+  serverKeyConfigured,
   onOpenSettings,
   testCaseCount,
   openBugCount,
   onQuickLaunch,
 }: NavbarProps) {
-  const hasLiveKey = Boolean(settings.geminiApiKey.trim());
+  const hasLiveKey = Boolean(settings.geminiApiKey.trim()) || serverKeyConfigured;
 
   const navItems: {
     id: ActiveTab;

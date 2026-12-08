@@ -38,6 +38,7 @@ export function QaPortalApp() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
   const [activeStage, setActiveStage] = useState<AgentStage>(1);
   const [settings, setSettings] = useState<PortalSettings>(DEFAULT_SETTINGS);
+  const [serverKeyConfigured, setServerKeyConfigured] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   // Core Pipeline State
@@ -74,17 +75,34 @@ export function QaPortalApp() {
 
   const [toast, setToast] = useState<string | null>(null);
 
-  // Hydrate settings from localStorage
+  // Hydrate settings from localStorage and detect server-side GEMINI_API_KEY
   useEffect(() => {
     try {
       const saved = localStorage.getItem(SETTINGS_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as Partial<PortalSettings>;
+        const validModels = [
+          "gemini-3.5-flash",
+          "gemini-3.5-flash-lite",
+          "gemini-3.1-pro-preview",
+        ];
+        if (parsed.geminiModel && !validModels.includes(parsed.geminiModel)) {
+          parsed.geminiModel = "gemini-3.5-flash";
+        }
         setSettings((prev) => ({ ...prev, ...parsed }));
       }
     } catch {
       // ignore storage errors
     }
+
+    fetch("/api/status")
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.serverKeyConfigured) {
+          setServerKeyConfigured(true);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const showToast = (msg: string) => {
@@ -481,6 +499,7 @@ export function QaPortalApp() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         settings={settings}
+        serverKeyConfigured={serverKeyConfigured}
         onOpenSettings={() => setSettingsOpen(true)}
         testCaseCount={testCases.length}
         openBugCount={openBugCount}
@@ -494,6 +513,7 @@ export function QaPortalApp() {
         {activeTab === "overview" && (
           <LandingOverview
             settings={settings}
+            serverKeyConfigured={serverKeyConfigured}
             sampleStories={SAMPLE_STORIES}
             onStartWithPrompt={(quickTitle) => {
               const customStory: UserStory = {
@@ -559,8 +579,8 @@ export function QaPortalApp() {
                 >
                   Engine:{" "}
                   <span className="font-mono-num text-[#F0B90B]">
-                    {settings.geminiApiKey.trim()
-                      ? settings.geminiModel
+                    {settings.geminiApiKey.trim() || serverKeyConfigured
+                      ? `Live • ${settings.geminiModel}`
                       : "Demo Mode (Set Key)"}
                   </span>
                 </button>
@@ -784,6 +804,7 @@ export function QaPortalApp() {
         isOpen={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         settings={settings}
+        serverKeyConfigured={serverKeyConfigured}
         onSave={handleSaveSettings}
       />
 

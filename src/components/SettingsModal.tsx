@@ -18,6 +18,7 @@ interface SettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   settings: PortalSettings;
+  serverKeyConfigured: boolean;
   onSave: (next: PortalSettings) => void;
 }
 
@@ -25,6 +26,7 @@ export function SettingsModal({
   isOpen,
   onClose,
   settings,
+  serverKeyConfigured,
   onSave,
 }: SettingsModalProps) {
   const [draft, setDraft] = useState<PortalSettings>(settings);
@@ -132,14 +134,14 @@ export function SettingsModal({
                   }
                   className="bn-input w-full px-3 py-2.5 text-sm"
                 >
-                  <option value="gemini-2.5-flash">
-                    gemini-2.5-flash (Recommended • Fast)
+                  <option value="gemini-3.5-flash">
+                    gemini-3.5-flash (Recommended • Fast & Smart)
                   </option>
-                  <option value="gemini-2.5-pro">
-                    gemini-2.5-pro (Deep QA Reasoning)
+                  <option value="gemini-3.5-flash-lite">
+                    gemini-3.5-flash-lite (Ultra-Low Latency)
                   </option>
-                  <option value="gemini-2.0-flash">
-                    gemini-2.0-flash (Low Latency)
+                  <option value="gemini-3.1-pro-preview">
+                    gemini-3.1-pro-preview (Deep QA Reasoning)
                   </option>
                 </select>
               </div>
@@ -148,10 +150,14 @@ export function SettingsModal({
                 <div className="w-full rounded-lg border border-[#2B3139] bg-[#0B0E11] px-3.5 py-2.5 text-xs">
                   <div className="text-[#848E9C]">Current Engine Mode</div>
                   <div className="mt-0.5 flex items-center gap-1.5 font-semibold">
-                    {draft.geminiApiKey.trim() ? (
+                    {draft.geminiApiKey.trim() || serverKeyConfigured ? (
                       <>
                         <CheckCircle2 className="h-3.5 w-3.5 text-[#0ECB81]" />
-                        <span className="text-[#0ECB81]">Live Gemini AI Active</span>
+                        <span className="text-[#0ECB81]">
+                          {draft.geminiApiKey.trim()
+                            ? "Live Gemini AI (Browser Key)"
+                            : "Live Gemini AI (.env.local)"}
+                        </span>
                       </>
                     ) : (
                       <>

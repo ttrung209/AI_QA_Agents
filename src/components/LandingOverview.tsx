@@ -26,6 +26,7 @@ import { AgentStage, PortalSettings, UserStory } from "@/types/qa";
 
 interface LandingOverviewProps {
   settings: PortalSettings;
+  serverKeyConfigured: boolean;
   sampleStories: UserStory[];
   onStartWithPrompt: (quickTitle: string) => void;
   onSelectPresetAndLaunch: (story: UserStory) => void;
@@ -176,6 +177,7 @@ const FAQS = [
 
 export function LandingOverview({
   settings,
+  serverKeyConfigured,
   sampleStories,
   onStartWithPrompt,
   onSelectPresetAndLaunch,
@@ -314,7 +316,9 @@ export function LandingOverview({
                     className="font-mono-num flex items-center gap-1.5 rounded bg-[#0B0E11] px-2.5 py-1 text-[11px] font-medium text-[#0ECB81] hover:text-[#F0B90B]"
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-[#0ECB81]" />
-                    {settings.geminiApiKey ? settings.geminiModel : "DEMO READY"}
+                    {settings.geminiApiKey.trim() || serverKeyConfigured
+                      ? `LIVE • ${settings.geminiModel}`
+                      : "DEMO READY"}
                   </button>
                 </div>
 

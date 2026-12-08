@@ -2,7 +2,7 @@ import { PortalSettings, UserStory } from "@/types/qa";
 
 export const DEFAULT_SETTINGS: PortalSettings = {
   geminiApiKey: "",
-  geminiModel: "gemini-2.5-flash",
+  geminiModel: "gemini-3.5-flash",
   trackerProvider: "Jira",
   trackerBaseUrl: "https://your-org.atlassian.net",
   trackerProjectKey: "QA",

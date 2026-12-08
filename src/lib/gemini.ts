@@ -2,9 +2,9 @@ import { GoogleGenAI } from "@google/genai";
 import { GeminiModel } from "@/types/qa";
 
 const ALLOWED_MODELS: GeminiModel[] = [
-  "gemini-2.5-flash",
-  "gemini-2.5-pro",
-  "gemini-2.0-flash",
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-pro-preview",
 ];
 
 export function resolveGeminiConfig(headers: Headers): {
@@ -18,12 +18,12 @@ export function resolveGeminiConfig(headers: Headers): {
   const requestedModel = (
     headers.get("x-gemini-model")?.trim() ||
     process.env.GEMINI_MODEL?.trim() ||
-    "gemini-2.5-flash"
+    "gemini-3.5-flash"
   ) as GeminiModel;
 
   const model = ALLOWED_MODELS.includes(requestedModel)
     ? requestedModel
-    : "gemini-2.5-flash";
+    : "gemini-3.5-flash";
 
   return { apiKey, model };
 }
