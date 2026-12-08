@@ -1,0 +1,139 @@
+@import "tailwindcss";
+
+:root {
+  --bn-bg: #0b0e11;
+  --bn-surface: #181a20;
+  --bn-elevated: #1e2329;
+  --bn-hover: #2b3139;
+  --bn-border: #2b3139;
+  --bn-border-strong: #363c45;
+  --bn-yellow: #f0b90b;
+  --bn-yellow-hover: #fcd535;
+  --bn-yellow-dim: rgba(240, 185, 11, 0.14);
+  --bn-green: #0ecb81;
+  --bn-green-dim: rgba(14, 203, 129, 0.12);
+  --bn-red: #f6465d;
+  --bn-red-dim: rgba(246, 70, 93, 0.12);
+  --bn-purple: #a855f7;
+  --bn-purple-dim: rgba(168, 85, 247, 0.14);
+  --bn-blue: #38bdf8;
+  --bn-blue-dim: rgba(56, 189, 248, 0.12);
+  --bn-text: #eaecef;
+  --bn-text-secondary: #848e9c;
+  --bn-text-muted: #5e6673;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: var(--bn-bg);
+  color: var(--bn-text);
+  font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  scroll-behavior: smooth;
+}
+
+.font-mono-num {
+  font-family: var(--font-jetbrains), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom sleek Binance scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0b0e11;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2b3139;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #474d57;
+}
+
+/* Subtle institutional grid background for hero */
+.bn-hero-grid {
+  background-image:
+    radial-gradient(circle at 75% 20%, rgba(240, 185, 11, 0.08), transparent 45%),
+    radial-gradient(circle at 20% 80%, rgba(14, 203, 129, 0.05), transparent 40%),
+    linear-gradient(to right, rgba(43, 49, 57, 0.25) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(43, 49, 57, 0.25) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 48px 48px, 48px 48px;
+}
+
+.bn-card {
+  background-color: var(--bn-surface);
+  border: 1px solid var(--bn-border);
+  border-radius: 12px;
+}
+
+.bn-card-elevated {
+  background-color: var(--bn-elevated);
+  border: 1px solid var(--bn-border);
+  border-radius: 10px;
+}
+
+.bn-btn-primary {
+  background-color: var(--bn-yellow);
+  color: #0b0e11;
+  font-weight: 600;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+
+.bn-btn-primary:hover:not(:disabled) {
+  background-color: var(--bn-yellow-hover);
+}
+
+.bn-btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.bn-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bn-btn-secondary {
+  background-color: var(--bn-hover);
+  color: var(--bn-text);
+  border: 1px solid var(--bn-border-strong);
+  font-weight: 500;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.bn-btn-secondary:hover:not(:disabled) {
+  background-color: #363c45;
+  border-color: #474d57;
+}
+
+.bn-btn-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.bn-input {
+  background-color: #0b0e11;
+  border: 1px solid #2b3139;
+  color: #eaecef;
+  border-radius: 8px;
+  transition: border-color 0.15s ease;
+}
+
+.bn-input:focus {
+  outline: none;
+  border-color: #f0b90b;
+}
+
+.bn-input::placeholder {
+  color: #5e6673;
+}
