@@ -1,11 +1,18 @@
 import { NextResponse } from "next/server";
+import { serverConfig } from "@/lib/ai";
 
 export async function GET() {
-  const serverKeyConfigured = Boolean(process.env.GEMINI_API_KEY?.trim());
-  const defaultModel = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
-
+  const config = serverConfig();
+  const providers = Object.fromEntries(
+    Object.entries(config).map(([id, entry]) => [id, {
+      configured: Boolean(entry.key?.trim()),
+      model: entry.model,
+      available: id !== "custom" || Boolean(config.custom.url),
+    }])
+  );
   return NextResponse.json({
-    serverKeyConfigured,
-    defaultModel,
+    providers,
+    serverKeyConfigured: providers.gemini.configured,
+    defaultModel: providers.gemini.model,
   });
 }

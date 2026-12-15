@@ -1,13 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { callGeminiJSON, resolveGeminiConfig } from "@/lib/gemini";
+import { callAIJSON, resolveAIConfig } from "@/lib/ai";
 import {
   BugTicket,
   PlaywrightCaseResult,
-  TrackerProvider,
   UserStory,
 } from "@/types/qa";
 
-interface GeminiBugPayload {
+interface AIBugPayload {
   title: string;
   severity: "S1 Critical" | "S2 High" | "S3 Medium" | "S4 Low";
   priority: "P0" | "P1" | "P2";
@@ -19,83 +18,28 @@ interface GeminiBugPayload {
   initialComment: string;
 }
 
-interface GeminiReverifyPayload {
-  verifiedPassed: boolean;
-  verificationSummary: string;
-  closingComment: string;
-}
-
 export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as {
       action: "create" | "reverify";
       story?: UserStory;
-      tracker?: TrackerProvider;
-      projectKey?: string;
       failedResult?: PlaywrightCaseResult;
       manualErrorLog?: string;
       stagingUrl?: string;
-      bug?: BugTicket;
-      devResolutionNote?: string;
     };
 
-    const { apiKey, model } = resolveGeminiConfig(request.headers);
+    const { provider, apiKey, model } = resolveAIConfig(request.headers);
 
     if (body.action === "reverify") {
-      const bug = body.bug;
-      if (!bug) {
-        return NextResponse.json({ error: "Bug ticket required." }, { status: 400 });
-      }
-
-      const devNote =
-        body.devResolutionNote?.trim() ||
-        "Fixed inclusive boundary check (>=) and added regression unit test.";
-
-      if (!apiKey) {
-        return NextResponse.json({
-          verifiedPassed: true,
-          verificationSummary: `Playwright regression check for ${bug.sourceTestCaseId} passed on staging after developer fix. Boundary assertion now triggers modal within 180ms.`,
-          closingComment: `[Gemini Bug Agent — Auto-Verified ✓]\nRe-verified fix for ${bug.externalKey} against staging build.\n- Developer note confirmed: "${devNote}"\n- Re-ran ${bug.sourceTestCaseId}: PASSED (0 flakiness across 3 retries)\n- Transitioning ticket status to CLOSED in ${bug.tracker}.`,
-          mode: "demo",
-        });
-      }
-
-      const systemInstruction = `You are an autonomous QA Bug Agent performing post-fix re-verification in Jira/Azure DevOps.
-Given the original bug ticket and the developer's resolution note, evaluate whether the fix addresses the root cause and write a concise professional re-verification summary and ticket closing comment.
-Return ONLY valid JSON:
-{
-  "verifiedPassed": boolean,
-  "verificationSummary": string,
-  "closingComment": string
-}`;
-
-      const prompt = `Bug Key: ${bug.externalKey} (${bug.tracker})
-Title: ${bug.title}
-Original Root Cause: ${bug.rootCauseHypothesis}
-Expected: ${bug.expectedResult}
-Actual: ${bug.actualResult}
-Developer Resolution Note: ${devNote}`;
-
-      const aiVerify = await callGeminiJSON<GeminiReverifyPayload>({
-        apiKey,
-        model,
-        systemInstruction,
-        prompt,
-      });
-
-      return NextResponse.json({
-        verifiedPassed: aiVerify.verifiedPassed ?? true,
-        verificationSummary: aiVerify.verificationSummary,
-        closingComment: aiVerify.closingComment,
-        mode: "gemini",
-      });
+      return NextResponse.json(
+        { error: "Record observed retest evidence in the bug report." },
+        { status: 400 }
+      );
     }
 
     // Default: action === "create"
-    const tracker: TrackerProvider = body.tracker || body.story?.tracker || "Jira";
-    const projectKey = body.projectKey || (tracker === "Jira" ? "BUG" : "ADO");
-    const ticketNum = Math.floor(400 + Math.random() * 500);
-    const externalKey = `${projectKey}-${ticketNum}`;
+    const titlePrefix = body.failedResult ? "[Simulation] " : "";
+    const externalKey = `BUG-${crypto.randomUUID().slice(0, 8)}`;
     const environment = `Staging (${body.stagingUrl || "https://staging.app.example.com"}) • Chromium`;
     const sourceTestCaseId = body.failedResult?.testCaseId || "MANUAL-ERR";
     const errorSnippet =
@@ -108,8 +52,7 @@ Developer Resolution Note: ${devNote}`;
       const demoBug: BugTicket = {
         id: `bug-${Date.now()}`,
         externalKey,
-        tracker,
-        title: `[${body.story?.id || "QA"}] ${
+        title: `${titlePrefix}[${body.story?.id || "QA"}] ${
           body.failedResult?.title || "Boundary validation check bypassed on submit"
         }`,
         severity: "S1 Critical",
@@ -136,11 +79,11 @@ Developer Resolution Note: ${devNote}`;
         comments: [
           {
             id: `c-${Date.now()}`,
-            author: "Gemini Bug Agent",
+            author: "AI Bug Agent",
             role: "Bug Agent",
             text: `Filed automatically from Playwright failure trace (${
               body.failedResult?.traceId || "manual-log"
-            }) and synced payload format for ${tracker}. Assigned to Developer for resolution.`,
+            }).`,
             timestamp: new Date().toISOString(),
           },
         ],
@@ -151,7 +94,7 @@ Developer Resolution Note: ${devNote}`;
       return NextResponse.json(demoBug);
     }
 
-    const systemInstruction = `You are an autonomous QA Bug Reporting Agent integrating Playwright failures with Jira and Azure DevOps.
+    const systemInstruction = `You are an autonomous QA Bug Reporting Agent drafting local reports from Playwright failures.
 Analyze the failure details and produce a crisp, developer-ready bug report.
 Return ONLY valid JSON:
 {
@@ -167,13 +110,13 @@ Return ONLY valid JSON:
 }`;
 
     const prompt = `Story: ${body.story?.id || "N/A"} — ${body.story?.title || "N/A"}
-Target Tracker: ${tracker}
 Environment: ${environment}
 Source Test Case: ${sourceTestCaseId} — ${body.failedResult?.title || "Manual Failure Report"}
 Error & Stack Trace:
 ${errorSnippet}`;
 
-    const aiBug = await callGeminiJSON<GeminiBugPayload>({
+    const aiBug = await callAIJSON<AIBugPayload>({
+      provider,
       apiKey,
       model,
       systemInstruction,
@@ -183,8 +126,7 @@ ${errorSnippet}`;
     const ticket: BugTicket = {
       id: `bug-${Date.now()}`,
       externalKey,
-      tracker,
-      title: aiBug.title,
+      title: titlePrefix + aiBug.title,
       severity: aiBug.severity || "S2 High",
       priority: aiBug.priority || "P1",
       status: "Filed",
@@ -201,16 +143,16 @@ ${errorSnippet}`;
       comments: [
         {
           id: `c-${Date.now()}`,
-          author: `Gemini Bug Agent (${model})`,
+          author: `AI Bug Agent (${model})`,
           role: "Bug Agent",
           text:
             aiBug.initialComment ||
-            `Created ${externalKey} in ${tracker} from ${sourceTestCaseId} failure telemetry.`,
+            `Created ${externalKey} from ${sourceTestCaseId} failure telemetry.`,
           timestamp: new Date().toISOString(),
         },
       ],
       createdAt: new Date().toISOString(),
-      mode: "gemini",
+      mode: provider,
     };
 
     return NextResponse.json(ticket);

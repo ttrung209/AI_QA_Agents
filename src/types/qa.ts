@@ -1,16 +1,16 @@
-export type TrackerProvider = "Jira" | "Azure DevOps";
+export type AIProvider = "gemini" | "openai" | "openrouter" | "custom";
+export type AgentMode = AIProvider | "demo";
 
-export type GeminiModel =
-  | "gemini-3.5-flash"
-  | "gemini-3.5-flash-lite"
-  | "gemini-3.1-pro-preview";
+export type ProviderStatus = Partial<Record<AIProvider, {
+  configured: boolean;
+  model: string;
+  available: boolean;
+}>>;
 
 export interface PortalSettings {
-  geminiApiKey: string;
-  geminiModel: GeminiModel;
-  trackerProvider: TrackerProvider;
-  trackerBaseUrl: string;
-  trackerProjectKey: string;
+  provider: AIProvider;
+  apiKey: string;
+  model: string;
   playwrightStagingUrl: string;
   playwrightWebhookUrl: string;
   playwrightMode: "simulation" | "webhook";
@@ -20,9 +20,6 @@ export interface PortalSettings {
 export interface UserStory {
   id: string;
   title: string;
-  tracker: TrackerProvider;
-  sprint: string;
-  priority: "P0" | "P1" | "P2";
   description: string;
   acceptanceCriteria: string[];
   technicalContext: string;
@@ -54,7 +51,7 @@ export interface RequirementsAnalysisResult {
   findings: RequirementFinding[];
   questions: ClarificationQuestion[];
   questionsMarkdown: string;
-  mode: "gemini" | "demo";
+  mode: AgentMode;
   modelUsed: string;
   generatedAt: string;
   productApproved: boolean;
@@ -84,7 +81,7 @@ export interface PlaywrightSpec {
   filename: string;
   code: string;
   coveredTestCaseIds: string[];
-  mode: "gemini" | "demo";
+  mode: AgentMode;
   modelUsed: string;
   generatedAt: string;
 }
@@ -137,7 +134,6 @@ export interface BugComment {
 export interface BugTicket {
   id: string;
   externalKey: string;
-  tracker: TrackerProvider;
   title: string;
   severity: "S1 Critical" | "S2 High" | "S3 Medium" | "S4 Low";
   priority: "P0" | "P1" | "P2";
@@ -154,7 +150,7 @@ export interface BugTicket {
   verificationSummary?: string;
   comments: BugComment[];
   createdAt: string;
-  mode: "gemini" | "demo";
+  mode: AgentMode;
 }
 
 export type ActiveTab = "overview" | "workspace" | "playwright" | "bugs";

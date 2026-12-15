@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { callGeminiJSON, resolveGeminiConfig } from "@/lib/gemini";
+import { callAIJSON, resolveAIConfig } from "@/lib/ai";
 import {
   ClarificationQuestion,
   TestCase,
@@ -7,7 +7,7 @@ import {
   UserStory,
 } from "@/types/qa";
 
-interface GeminiTestCasesPayload {
+interface AITestCasesPayload {
   testCases: {
     title: string;
     category: TestCaseCategory;
@@ -168,7 +168,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { apiKey, model } = resolveGeminiConfig(request.headers);
+    const { provider, apiKey, model } = resolveAIConfig(request.headers);
 
     if (!apiKey) {
       const demoCases = buildDemoTestCases(story, clarifications).filter((tc) =>
@@ -177,7 +177,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({
         testCases: demoCases,
         mode: "demo",
-        modelUsed: "Demo QA Engine (Add Gemini API Key for live AI)",
+        modelUsed: "Demo QA Engine (Add AI API Key for live AI)",
         generatedAt: new Date().toISOString(),
       });
     }
@@ -209,7 +209,7 @@ Produce 6-8 high-signal, non-redundant test cases ready for QA Engineer review a
       )
       .join("\n\n");
 
-    const prompt = `Story ID: ${story.id} (${story.tracker})
+    const prompt = `Story ID: ${story.id}
 Title: ${story.title}
 Description: ${story.description}
 Acceptance Criteria:
@@ -219,7 +219,8 @@ Technical Context: ${story.technicalContext}
 Clarified Requirements (from Product Team answers to questions.md):
 ${qaContext || "No additional clarifications provided."}`;
 
-    const aiData = await callGeminiJSON<GeminiTestCasesPayload>({
+    const aiData = await callAIJSON<AITestCasesPayload>({
+      provider,
       apiKey,
       model,
       systemInstruction,
@@ -240,7 +241,7 @@ ${qaContext || "No additional clarifications provided."}`;
 
     return NextResponse.json({
       testCases,
-      mode: "gemini",
+      mode: provider,
       modelUsed: model,
       generatedAt: new Date().toISOString(),
     });

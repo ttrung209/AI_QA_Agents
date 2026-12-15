@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Bug,
   CheckCircle2,
@@ -9,9 +9,11 @@ import {
   Play,
   Sparkles,
 } from "lucide-react";
-import { DEFAULT_SETTINGS, SAMPLE_STORIES } from "@/lib/sample-stories";
+import { DEFAULT_SETTINGS, emptyRequirement, requirementText, providers } from "@/lib/settings";
 import {
   ActiveTab,
+  AgentMode,
+  ProviderStatus,
   AgentStage,
   BugTicket,
   PlaywrightCaseResult,
@@ -29,6 +31,7 @@ import { Navbar } from "./Navbar";
 import { SettingsModal } from "./SettingsModal";
 import { Stage1Requirements } from "./Stage1Requirements";
 import { Stage2TestCases } from "./Stage2TestCases";
+import { PlaywrightCi } from "./PlaywrightCi";
 import { Stage3Playwright } from "./Stage3Playwright";
 import { Stage4Bugs } from "./Stage4Bugs";
 
@@ -38,17 +41,18 @@ export function QaPortalApp() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("overview");
   const [activeStage, setActiveStage] = useState<AgentStage>(1);
   const [settings, setSettings] = useState<PortalSettings>(DEFAULT_SETTINGS);
-  const [serverKeyConfigured, setServerKeyConfigured] = useState(false);
+  const [status, setStatus] = useState<ProviderStatus>({});
+  const serverKeyConfigured = Boolean(status[settings.provider]?.configured);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   // Core Pipeline State
-  const [story, setStory] = useState<UserStory>(SAMPLE_STORIES[0]);
+  const [story, setStory] = useState<UserStory>(emptyRequirement);
   const [analysis, setAnalysis] = useState<RequirementsAnalysisResult | null>(
     null
   );
   const [testCases, setTestCases] = useState<TestCase[]>([]);
   const [testCasesMeta, setTestCasesMeta] = useState<{
-    mode: "gemini" | "demo";
+    mode: AgentMode;
     modelUsed: string;
   } | null>(null);
   const [playwrightSpec, setPlaywrightSpec] = useState<PlaywrightSpec | null>(
@@ -59,6 +63,9 @@ export function QaPortalApp() {
   const [bugs, setBugs] = useState<BugTicket[]>([]);
 
   // Async Loading & Error States
+  const storyRevision = useRef(0);
+  const suiteRevision = useRef(0);
+  const analysisRequest = useRef<AbortController | null>(null);
   const [isAnalyzingReq, setIsAnalyzingReq] = useState(false);
   const [reqError, setReqError] = useState<string | null>(null);
 
@@ -70,40 +77,34 @@ export function QaPortalApp() {
   const [pwError, setPwError] = useState<string | null>(null);
 
   const [isCreatingBug, setIsCreatingBug] = useState(false);
-  const [verifyingBugId, setVerifyingBugId] = useState<string | null>(null);
   const [bugError, setBugError] = useState<string | null>(null);
 
   const [toast, setToast] = useState<string | null>(null);
 
-  // Hydrate settings from localStorage and detect server-side GEMINI_API_KEY
   useEffect(() => {
     try {
-      const saved = localStorage.getItem(SETTINGS_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as Partial<PortalSettings>;
-        const validModels = [
-          "gemini-3.5-flash",
-          "gemini-3.5-flash-lite",
-          "gemini-3.1-pro-preview",
-        ];
-        if (parsed.geminiModel && !validModels.includes(parsed.geminiModel)) {
-          parsed.geminiModel = "gemini-3.5-flash";
-        }
-        setSettings((prev) => ({ ...prev, ...parsed }));
+      const saved = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || "{}");
+      const next = { ...DEFAULT_SETTINGS };
+      for (const key of Object.keys(next) as (keyof PortalSettings)[]) {
+        if (typeof saved[key] === "string") Object.assign(next, { [key]: saved[key] });
       }
+      if (!saved.provider) {
+        next.apiKey = saved.geminiApiKey || "";
+        next.model = saved.geminiModel || "";
+      }
+      if (Object.hasOwn(providers, next.provider)) setSettings(next);
     } catch {
-      // ignore storage errors
+      // Keep defaults when browser storage is unavailable.
     }
-
     fetch("/api/status")
-      .then((r) => r.json())
-      .then((data) => {
-        if (data?.serverKeyConfigured) {
-          setServerKeyConfigured(true);
-        }
-      })
+      .then((response) => response.json())
+      .then((data) => setStatus(data.providers || {}))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [activeTab, activeStage]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -119,59 +120,64 @@ export function QaPortalApp() {
     } catch {
       // ignore
     }
-    showToast(
-      next.geminiApiKey.trim()
-        ? `Saved live Gemini config (${next.geminiModel})`
-        : "Saved portal configuration (Interactive Demo Mode)"
-    );
+    showToast("Settings saved");
   };
 
-  const buildAiHeaders = (): Record<string, string> => {
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      "x-gemini-model": settings.geminiModel,
-    };
-    if (settings.geminiApiKey.trim()) {
-      headers["x-gemini-api-key"] = settings.geminiApiKey.trim();
-    }
-    return headers;
+  const buildAiHeaders = (): Record<string, string> => ({
+    "Content-Type": "application/json",
+    "x-ai-provider": settings.provider,
+    "x-ai-model": settings.model.trim(),
+    "x-ai-api-key": settings.apiKey.trim(),
+  });
+
+  const clearPlaywrightArtifacts = () => {
+    suiteRevision.current++;
+    setPlaywrightSpec(null);
+    setPlaywrightRun(null);
+    setPwError(null);
   };
 
   const resetDownstreamForNewStory = (nextStory: UserStory) => {
+    storyRevision.current++;
+    clearPlaywrightArtifacts();
+    analysisRequest.current?.abort();
+    setIsAnalyzingReq(false);
     setStory(nextStory);
     setAnalysis(null);
     setTestCases([]);
     setTestCasesMeta(null);
-    setPlaywrightSpec(null);
-    setPlaywrightRun(null);
     setReqError(null);
     setCasesError(null);
-    setPwError(null);
   };
 
   // Stage 1: Requirements Analysis Agent
-  const handleRunRequirementsAnalysis = async (overrideStory?: UserStory) => {
-    const targetStory = overrideStory || story;
+  const handleRunRequirementsAnalysis = async () => {
+    analysisRequest.current?.abort();
+    const request = new AbortController();
+    analysisRequest.current = request;
     setIsAnalyzingReq(true);
     setReqError(null);
     try {
       const res = await fetch("/api/agents/requirements", {
         method: "POST",
         headers: buildAiHeaders(),
-        body: JSON.stringify({ story: targetStory }),
+        signal: request.signal,
+        body: JSON.stringify({ story }),
       });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "Requirements analysis failed.");
       }
+      if (request.signal.aborted) return;
       setAnalysis(data as RequirementsAnalysisResult);
       showToast(
         `Agent 1 generated ${data.questions?.length || 0} clarifying questions in questions.md`
       );
     } catch (err) {
+      if (request.signal.aborted) return;
       setReqError(err instanceof Error ? err.message : "Analysis failed.");
     } finally {
-      setIsAnalyzingReq(false);
+      if (!request.signal.aborted) setIsAnalyzingReq(false);
     }
   };
 
@@ -215,6 +221,7 @@ export function QaPortalApp() {
 
   // Stage 2: Test Case Writer Agent
   const handleGenerateTestCases = async (categories: TestCaseCategory[]) => {
+    const revision = storyRevision.current;
     setIsGeneratingCases(true);
     setCasesError(null);
     try {
@@ -231,15 +238,18 @@ export function QaPortalApp() {
       if (!res.ok) {
         throw new Error(data.error || "Failed to generate test cases.");
       }
+      if (revision !== storyRevision.current) return;
+      clearPlaywrightArtifacts();
       setTestCases(data.testCases || []);
       setTestCasesMeta({
         mode: data.mode || "demo",
-        modelUsed: data.modelUsed || settings.geminiModel,
+        modelUsed: data.modelUsed || settings.model,
       });
       showToast(
         `Agent 2 generated ${data.testCases?.length || 0} test cases for QA review`
       );
     } catch (err) {
+      if (revision !== storyRevision.current) return;
       setCasesError(
         err instanceof Error ? err.message : "Failed to generate test cases."
       );
@@ -252,12 +262,16 @@ export function QaPortalApp() {
     id: string,
     status: TestCaseReviewStatus
   ) => {
+    if (testCases.find((tc) => tc.id === id)?.status === status) return;
+    clearPlaywrightArtifacts();
     setTestCases((prev) =>
       prev.map((tc) => (tc.id === id ? { ...tc, status } : tc))
     );
   };
 
   const handleApproveAllCases = () => {
+    if (testCases.every((tc) => tc.status === "Approved")) return;
+    clearPlaywrightArtifacts();
     setTestCases((prev) => prev.map((tc) => ({ ...tc, status: "Approved" })));
     showToast("All test cases approved by QA Engineer");
   };
@@ -266,6 +280,7 @@ export function QaPortalApp() {
   const approvedCases = testCases.filter((tc) => tc.status === "Approved");
 
   const handleGeneratePlaywrightSpec = async (stagingUrl: string) => {
+    const revision = suiteRevision.current;
     setIsGeneratingSpec(true);
     setPwError(null);
     try {
@@ -282,9 +297,11 @@ export function QaPortalApp() {
       if (!res.ok) {
         throw new Error(data.error || "Failed to compile Playwright spec.");
       }
+      if (revision !== suiteRevision.current) return;
       setPlaywrightSpec(data as PlaywrightSpec);
       showToast(`Compiled ${data.filename}`);
     } catch (err) {
+      if (revision !== suiteRevision.current) return;
       setPwError(err instanceof Error ? err.message : "Spec generation error.");
     } finally {
       setIsGeneratingSpec(false);
@@ -297,6 +314,7 @@ export function QaPortalApp() {
     mode: "simulation" | "webhook";
     injectRealisticFailure: boolean;
   }) => {
+    const revision = suiteRevision.current;
     setIsRunningPlaywright(true);
     setPwError(null);
     try {
@@ -318,13 +336,11 @@ export function QaPortalApp() {
       if (!res.ok) {
         throw new Error(data.error || "Playwright trigger failed.");
       }
+      if (revision !== suiteRevision.current) return;
       setPlaywrightRun(data as PlaywrightRunResult);
-      showToast(
-        data.failed > 0
-          ? `Run ${data.runId} finished: ${data.passed} passed, ${data.failed} failed`
-          : `Run ${data.runId} finished: All ${data.passed} tests passed!`
-      );
+      showToast(`Simulation: ${data.passed} passed, ${data.failed} failed`);
     } catch (err) {
+      if (revision !== suiteRevision.current) return;
       setPwError(
         err instanceof Error ? err.message : "Playwright execution error."
       );
@@ -347,8 +363,6 @@ export function QaPortalApp() {
         body: JSON.stringify({
           action: "create",
           story,
-          tracker: settings.trackerProvider,
-          projectKey: settings.trackerProjectKey,
           stagingUrl: settings.playwrightStagingUrl,
           ...params,
         }),
@@ -359,7 +373,7 @@ export function QaPortalApp() {
       }
       const created = data as BugTicket;
       setBugs((prev) => [created, ...prev]);
-      showToast(`Bug Agent filed ${created.externalKey} (${created.tracker})`);
+      showToast(`Created local report ${created.externalKey}`);
     } catch (err) {
       setBugError(err instanceof Error ? err.message : "Bug filing failed.");
     } finally {
@@ -389,56 +403,31 @@ export function QaPortalApp() {
           : b
       )
     );
-    showToast("Developer marked bug Resolved — ready for Bug Agent re-verify");
+    showToast("Fix recorded. Run the test again and record the outcome.");
   };
 
-  const handleReverifyAndClose = async (bug: BugTicket) => {
-    setVerifyingBugId(bug.id);
-    setBugError(null);
-    try {
-      const res = await fetch("/api/agents/bugs", {
-        method: "POST",
-        headers: buildAiHeaders(),
-        body: JSON.stringify({
-          action: "reverify",
-          bug,
-          devResolutionNote: bug.devResolutionNote,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Re-verification failed.");
-      }
-
-      setBugs((prev) =>
-        prev.map((b) =>
-          b.id === bug.id
-            ? {
-                ...b,
-                status: data.verifiedPassed ? "Closed" : "Reopened",
-                verificationSummary: data.verificationSummary,
-                comments: [
-                  ...b.comments,
-                  {
-                    id: `c-${Date.now()}`,
-                    author: "Gemini Bug Agent",
-                    role: "Bug Agent",
-                    text: data.closingComment,
-                    timestamp: new Date().toISOString(),
-                  },
-                ],
-              }
-            : b
-        )
-      );
-      showToast(`${bug.externalKey} re-verified & CLOSED in ${bug.tracker}!`);
-    } catch (err) {
-      setBugError(
-        err instanceof Error ? err.message : "Bug re-verification failed."
-      );
-    } finally {
-      setVerifyingBugId(null);
-    }
+  const handleRecordRetest = (bugId: string, passed: boolean, evidence: string) => {
+    const note = evidence.trim();
+    if (!note) return;
+    const summary = `QA retest ${passed ? "passed" : "failed"}: ${note}`;
+    const timestamp = new Date().toISOString();
+    setBugs((prev) => prev.map((bug) =>
+      bug.id === bugId && bug.status === "Resolved by Dev"
+        ? {
+            ...bug,
+            status: passed ? "Closed" : "Reopened",
+            verificationSummary: summary,
+            comments: [...bug.comments, {
+              id: crypto.randomUUID(),
+              author: "QA Engineer",
+              role: "QA Engineer",
+              text: summary,
+              timestamp,
+            }],
+          }
+        : bug
+    ));
+    showToast(passed ? "Retest recorded. Report closed." : "Retest recorded. Report reopened.");
   };
 
   const failedPlaywrightCases =
@@ -476,8 +465,8 @@ export function QaPortalApp() {
       stage: 3,
       label: "3. Playwright",
       subtitle: playwrightRun
-        ? `${playwrightRun.passed}/${playwrightRun.total} passed`
-        : "Trigger Ready",
+        ? "Simulation complete"
+        : approvedCases.length > 0 ? "Ready to preview" : "Approve a test case",
       icon: <Play className="h-4 w-4" />,
       accent: "#F0B90B",
       done: Boolean(playwrightRun),
@@ -503,46 +492,17 @@ export function QaPortalApp() {
         onOpenSettings={() => setSettingsOpen(true)}
         testCaseCount={testCases.length}
         openBugCount={openBugCount}
-        onQuickLaunch={() => {
-          setActiveTab("workspace");
-          setActiveStage(1);
-        }}
       />
 
       <main className="flex-1">
         {activeTab === "overview" && (
           <LandingOverview
-            settings={settings}
-            serverKeyConfigured={serverKeyConfigured}
-            sampleStories={SAMPLE_STORIES}
-            onStartWithPrompt={(quickTitle) => {
-              const customStory: UserStory = {
-                id: `${settings.trackerProjectKey}-${Math.floor(
-                  1000 + Math.random() * 8999
-                )}`,
-                title: quickTitle,
-                tracker: settings.trackerProvider,
-                sprint: "Current Sprint",
-                priority: "P0",
-                description: `As a user, I want ${quickTitle}, with full validation, error resilience, and auditability.`,
-                acceptanceCriteria: [
-                  `Core workflow for "${quickTitle}" completes cleanly on happy path.`,
-                  "Invalid or boundary inputs are blocked with clear inline error feedback.",
-                  "Security and concurrency edge cases are handled safely on server and client.",
-                ],
-                technicalContext:
-                  "Modern web frontend + REST/GraphQL API + staging Playwright suite.",
-              };
-              resetDownstreamForNewStory(customStory);
+            requirement={story.description}
+            onEdit={(text) => resetDownstreamForNewStory({ ...story, ...requirementText(text) })}
+            onAnalyze={() => {
               setActiveTab("workspace");
               setActiveStage(1);
-              handleRunRequirementsAnalysis(customStory);
-            }}
-            onSelectPresetAndLaunch={(preset) => {
-              resetDownstreamForNewStory(preset);
-              setActiveTab("workspace");
-              setActiveStage(1);
-              handleRunRequirementsAnalysis(preset);
+              handleRunRequirementsAnalysis();
             }}
             onJumpToStage={(stage) => {
               setActiveTab("workspace");
@@ -561,14 +521,11 @@ export function QaPortalApp() {
                   <div className="flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-[#F0B90B]" />
                     <h1 className="text-lg font-bold text-[#EAECEF]">
-                      AI QA Agent Command Center
+                      Workspace
                     </h1>
-                    <span className="font-mono-num rounded bg-[#0B0E11] border border-[#2B3139] px-2 py-0.5 text-xs text-[#F0B90B]">
-                      {story.id}
-                    </span>
                   </div>
                   <p className="mt-0.5 text-xs text-[#848E9C]">
-                    4 agents. 3 human touchpoints. Story to closed bug.
+                    Select a stage to review your requirement and test results.
                   </p>
                 </div>
 
@@ -579,8 +536,8 @@ export function QaPortalApp() {
                 >
                   Engine:{" "}
                   <span className="font-mono-num text-[#F0B90B]">
-                    {settings.geminiApiKey.trim() || serverKeyConfigured
-                      ? `Live • ${settings.geminiModel}`
+                    {settings.apiKey.trim() || serverKeyConfigured
+                      ? providers[settings.provider]
                       : "Demo Mode (Set Key)"}
                   </span>
                 </button>
@@ -635,7 +592,6 @@ export function QaPortalApp() {
             {activeStage === 1 && (
               <Stage1Requirements
                 story={story}
-                sampleStories={SAMPLE_STORIES}
                 onStoryChange={resetDownstreamForNewStory}
                 analysis={analysis}
                 isAnalyzing={isAnalyzingReq}
@@ -663,6 +619,16 @@ export function QaPortalApp() {
             )}
 
             {activeStage === 3 && (
+              <button
+                type="button"
+                onClick={() => setActiveTab("playwright")}
+                className="bn-btn-primary rounded-lg px-4 py-2 text-sm"
+              >
+                Run Playwright on GitHub Actions
+              </button>
+            )}
+
+            {activeStage === 3 && (
               <Stage3Playwright
                 story={story}
                 settings={settings}
@@ -684,12 +650,9 @@ export function QaPortalApp() {
 
             {activeStage === 4 && (
               <Stage4Bugs
-                story={story}
-                settings={settings}
                 failedPlaywrightCases={failedPlaywrightCases}
                 bugs={bugs}
                 isCreatingBug={isCreatingBug}
-                verifyingBugId={verifyingBugId}
                 error={bugError}
                 onCreateBugFromFailure={(fc) =>
                   handleCreateBug({ failedResult: fc })
@@ -698,38 +661,18 @@ export function QaPortalApp() {
                   handleCreateBug({ manualErrorLog: log })
                 }
                 onMarkDevResolved={handleMarkDevResolved}
-                onReverifyAndClose={handleReverifyAndClose}
+                onRecordRetest={handleRecordRetest}
               />
             )}
           </div>
         )}
 
-        {activeTab === "playwright" && (
-          <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h1 className="text-xl font-bold text-[#EAECEF]">
-                  Playwright Automation Agent Hub
-                </h1>
-                <p className="text-xs text-[#848E9C]">
-                  Compile TypeScript Playwright specs from approved test cases
-                  and trigger staging runs or Phase 2 CI webhooks.
-                </p>
-              </div>
-              {approvedCases.length === 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab("workspace");
-                    setActiveStage(2);
-                  }}
-                  className="bn-btn-primary rounded-lg px-4 py-2 text-xs"
-                >
-                  Go to Stage 2 to Approve Test Cases
-                </button>
-              )}
-            </div>
+        <div hidden={activeTab !== "playwright"} className="mx-auto max-w-[1440px] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+          <PlaywrightCi />
+        </div>
 
+        {activeTab === "playwright" && (
+          <div className="mx-auto max-w-[1440px] space-y-6 px-4 pb-8 sm:px-6 lg:px-8">
             <Stage3Playwright
               story={story}
               settings={settings}
@@ -754,20 +697,16 @@ export function QaPortalApp() {
           <div className="mx-auto max-w-[1440px] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
             <div>
               <h1 className="text-xl font-bold text-[#EAECEF]">
-                Bug Agent & Closed-Loop Verification Console
+                Bug reports
               </h1>
               <p className="text-xs text-[#848E9C]">
-                File failures to {settings.trackerProvider}, track Developer
-                fixes, and run Gemini Bug Agent re-verification to close tickets.
+                Reports stay in this tab until you reload. Copy a report to keep it.
               </p>
             </div>
             <Stage4Bugs
-              story={story}
-              settings={settings}
               failedPlaywrightCases={failedPlaywrightCases}
               bugs={bugs}
               isCreatingBug={isCreatingBug}
-              verifyingBugId={verifyingBugId}
               error={bugError}
               onCreateBugFromFailure={(fc) =>
                 handleCreateBug({ failedResult: fc })
@@ -776,37 +715,21 @@ export function QaPortalApp() {
                 handleCreateBug({ manualErrorLog: log })
               }
               onMarkDevResolved={handleMarkDevResolved}
-              onReverifyAndClose={handleReverifyAndClose}
+              onRecordRetest={handleRecordRetest}
             />
           </div>
         )}
       </main>
 
-      {/* FOOTER */}
-      <footer className="border-t border-[#2B3139] bg-[#0B0E11] py-6">
-        <div className="mx-auto flex max-w-[1440px] flex-col items-center justify-between gap-3 px-4 text-xs text-[#5E6673] sm:flex-row sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-[#EAECEF]">
-              QA<span className="text-[#F0B90B]">.AI</span>
-            </span>
-            <span>•</span>
-            <span>Gemini AI QA Agent Portal</span>
-          </div>
-          <div>
-            4 agents • 3 human touchpoints • Story to closed bug (Azure DevOps /
-            Jira + Playwright Ready)
-          </div>
-        </div>
-      </footer>
-
       {/* SETTINGS MODAL */}
-      <SettingsModal
-        isOpen={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        settings={settings}
-        serverKeyConfigured={serverKeyConfigured}
-        onSave={handleSaveSettings}
-      />
+      {settingsOpen && (
+        <SettingsModal
+          onClose={() => setSettingsOpen(false)}
+          settings={settings}
+          status={status}
+          onSave={handleSaveSettings}
+        />
+      )}
 
       {/* TOAST NOTIFICATION */}
       {toast && (

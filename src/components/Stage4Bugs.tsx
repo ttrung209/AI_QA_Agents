@@ -10,7 +10,6 @@ import {
   Loader2,
   MessageSquare,
   Send,
-  ShieldCheck,
   Sparkles,
   Wrench,
   XCircle,
@@ -18,39 +17,32 @@ import {
 import {
   BugTicket,
   PlaywrightCaseResult,
-  PortalSettings,
-  UserStory,
 } from "@/types/qa";
 
 interface Stage4BugsProps {
-  story: UserStory;
-  settings: PortalSettings;
   failedPlaywrightCases: PlaywrightCaseResult[];
   bugs: BugTicket[];
   isCreatingBug: boolean;
-  verifyingBugId: string | null;
   error: string | null;
   onCreateBugFromFailure: (failedCase: PlaywrightCaseResult) => void;
   onCreateBugFromManualLog: (manualLog: string) => void;
   onMarkDevResolved: (bugId: string, devNote: string) => void;
-  onReverifyAndClose: (bug: BugTicket) => void;
+  onRecordRetest: (bugId: string, passed: boolean, evidence: string) => void;
 }
 
 export function Stage4Bugs({
-  story,
-  settings,
   failedPlaywrightCases,
   bugs,
   isCreatingBug,
-  verifyingBugId,
   error,
   onCreateBugFromFailure,
   onCreateBugFromManualLog,
   onMarkDevResolved,
-  onReverifyAndClose,
+  onRecordRetest,
 }: Stage4BugsProps) {
   const [selectedBugId, setSelectedBugId] = useState<string | null>(null);
   const [manualLog, setManualLog] = useState("");
+  const [retestNotes, setRetestNotes] = useState<Record<string, string>>({});
   const [devNotesByBug, setDevNotesByBug] = useState<Record<string, string>>(
     {}
   );
@@ -59,10 +51,10 @@ export function Stage4Bugs({
   const activeBug =
     bugs.find((b) => b.id === selectedBugId) || bugs[0] || null;
 
-  const handleCopyTrackerPayload = (bug: BugTicket) => {
+  const handleCopyReport = (bug: BugTicket) => {
     const md = [
       `## [${bug.externalKey}] ${bug.title}`,
-      `**Tracker:** ${bug.tracker} | **Severity:** ${bug.severity} | **Priority:** ${bug.priority} | **Status:** ${bug.status}`,
+      `**Severity:** ${bug.severity} | **Priority:** ${bug.priority} | **Status:** ${bug.status}`,
       `**Environment:** ${bug.environment}`,
       ``,
       `### Root Cause Hypothesis`,
@@ -159,7 +151,7 @@ export function Stage4Bugs({
             ) : (
               <div className="rounded-lg border border-dashed border-[#2B3139] bg-[#0B0E11] p-3.5 text-xs text-[#848E9C]">
                 No Playwright failures queued yet. Trigger a test run in Stage 3
-                or paste any error stack trace below to file a bug with Gemini.
+                or paste any error stack trace below to file a bug with AI.
               </div>
             )}
 
@@ -187,13 +179,13 @@ export function Stage4Bugs({
                 {isCreatingBug ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>Gemini Drafting {settings.trackerProvider} Bug...</span>
+                    <span>Drafting report…</span>
                   </>
                 ) : (
                   <>
                     <Sparkles className="h-3.5 w-3.5 text-[#F0B90B]" />
                     <span>
-                      Analyze Log & File {settings.trackerProvider} Ticket
+                      Create bug report
                     </span>
                   </>
                 )}
@@ -212,16 +204,13 @@ export function Stage4Bugs({
         <div className="bn-card overflow-hidden">
           <div className="flex items-center justify-between border-b border-[#2B3139] bg-[#1E2329] px-5 py-3">
             <span className="text-xs font-semibold text-[#EAECEF]">
-              Tracked Tickets ({bugs.length})
-            </span>
-            <span className="font-mono-num text-[11px] text-[#38BDF8]">
-              {settings.trackerProvider}
+              Local reports ({bugs.length})
             </span>
           </div>
 
           {bugs.length === 0 ? (
             <div className="p-6 text-center text-xs text-[#848E9C]">
-              No bug tickets filed yet for {story.id}.
+              No reports yet.
             </div>
           ) : (
             <div className="divide-y divide-[#2B3139]">
@@ -275,12 +264,12 @@ export function Stage4Bugs({
               Stage 4: Closed-Loop Bug Agent
             </h3>
             <p className="mt-2 max-w-md text-xs leading-relaxed text-[#848E9C]">
-              Draft a bug ticket from a Playwright failure or pasted stack trace
+              Draft a bug report from a simulated failure or a pasted stack trace
               on the left. Then exercise{" "}
               <strong className="text-[#EAECEF]">
                 Human Touchpoint 3 (Developer Fix)
               </strong>{" "}
-              and watch the Bug Agent re-verify, comment, and close the ticket!
+              then record the result after you rerun the test.
             </p>
           </div>
         ) : (
@@ -291,9 +280,6 @@ export function Stage4Bugs({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono-num rounded bg-[#0B0E11] border border-[#2B3139] px-2 py-0.5 text-xs font-bold text-[#F0B90B]">
                     {activeBug.externalKey}
-                  </span>
-                  <span className="rounded bg-[#38BDF8]/15 px-2 py-0.5 text-[10px] font-bold text-[#38BDF8] uppercase">
-                    {activeBug.tracker}
                   </span>
                   <span className="rounded bg-[#F6465D]/15 px-2 py-0.5 text-[10px] font-bold text-[#F6465D]">
                     {activeBug.severity} • {activeBug.priority}
@@ -316,7 +302,7 @@ export function Stage4Bugs({
 
               <button
                 type="button"
-                onClick={() => handleCopyTrackerPayload(activeBug)}
+                onClick={() => handleCopyReport(activeBug)}
                 className="bn-btn-secondary flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs"
               >
                 {copiedId === activeBug.id ? (
@@ -327,7 +313,7 @@ export function Stage4Bugs({
                 <span>
                   {copiedId === activeBug.id
                     ? "Copied Payload"
-                    : `Copy ${activeBug.tracker} Ticket`}
+                    : "Copy report"}
                 </span>
               </button>
             </div>
@@ -369,7 +355,7 @@ export function Stage4Bugs({
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="rounded-lg border border-[#2B3139] bg-[#0B0E11] p-4">
                   <div className="mb-1.5 text-[10px] font-bold tracking-wider text-[#F0B90B] uppercase">
-                    Gemini Root Cause Hypothesis
+                    AI Root Cause Hypothesis
                   </div>
                   <p className="text-xs leading-relaxed text-[#EAECEF]">
                     {activeBug.rootCauseHypothesis}
@@ -438,18 +424,18 @@ export function Stage4Bugs({
                   <div className="mb-3 flex items-center gap-2">
                     <Wrench className="h-4 w-4 text-[#F0B90B]" />
                     <span className="text-xs font-bold text-[#EAECEF]">
-                      Human Touchpoint 3: Developer Fix & Bug Agent Re-Verify
+                      Fix and retest
                     </span>
                   </div>
 
                   {activeBug.status === "Filed" ||
-                  activeBug.status === "In Progress" ? (
+                  activeBug.status === "In Progress" || activeBug.status === "Reopened" ? (
                     <div className="space-y-3">
                       <input
                         type="text"
                         value={
                           devNotesByBug[activeBug.id] ??
-                          "PR #418 merged: changed threshold guard from > to >= and added boundary unit tests."
+                          ""
                         }
                         onChange={(e) =>
                           setDevNotesByBug((prev) => ({
@@ -462,13 +448,11 @@ export function Stage4Bugs({
                       />
                       <button
                         type="button"
-                        onClick={() =>
-                          onMarkDevResolved(
-                            activeBug.id,
-                            devNotesByBug[activeBug.id] ??
-                              "PR #418 merged: changed threshold guard from > to >= and added boundary unit tests."
-                          )
-                        }
+                        disabled={!devNotesByBug[activeBug.id]?.trim()}
+                        onClick={() => {
+                          setRetestNotes((prev) => ({ ...prev, [activeBug.id]: "" }));
+                          onMarkDevResolved(activeBug.id, devNotesByBug[activeBug.id].trim());
+                        }}
                         className="bn-btn-secondary flex items-center gap-2 rounded-lg px-4 py-2 text-xs text-[#F0B90B]"
                       >
                         <Send className="h-3.5 w-3.5" />
@@ -476,31 +460,31 @@ export function Stage4Bugs({
                       </button>
                     </div>
                   ) : (
-                    <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                      <div className="text-xs text-[#B7BDC6]">
-                        Developer marked{" "}
-                        <strong className="text-[#F0B90B]">Resolved</strong>.
-                        Ready for Gemini Bug Agent to re-verify on staging and
-                        close the ticket.
+                    <div className="space-y-3">
+                      <label className="block text-xs text-[#B7BDC6]">
+                        Retest evidence
+                        <textarea
+                          value={retestNotes[activeBug.id] || ""}
+                          onChange={(event) =>
+                            setRetestNotes((prev) => ({ ...prev, [activeBug.id]: event.target.value }))
+                          }
+                          placeholder="Record what you reran and the observed result."
+                          className="bn-input mt-1 w-full px-3 py-2 text-xs"
+                        />
+                      </label>
+                      <div className="flex flex-wrap gap-2">
+                        {[true, false].map((passed) => (
+                          <button
+                            key={String(passed)}
+                            type="button"
+                            disabled={!retestNotes[activeBug.id]?.trim()}
+                            onClick={() => onRecordRetest(activeBug.id, passed, retestNotes[activeBug.id])}
+                            className={`${passed ? "bn-btn-primary" : "bn-btn-secondary"} rounded-lg px-4 py-2 text-xs`}
+                          >
+                            {passed ? "Retest passed · Close" : "Retest failed · Reopen"}
+                          </button>
+                        ))}
                       </div>
-                      <button
-                        type="button"
-                        disabled={verifyingBugId === activeBug.id}
-                        onClick={() => onReverifyAndClose(activeBug)}
-                        className="bn-btn-primary flex shrink-0 items-center gap-2 rounded-lg px-4 py-2 text-xs"
-                      >
-                        {verifyingBugId === activeBug.id ? (
-                          <>
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            <span>Re-Verifying Fix...</span>
-                          </>
-                        ) : (
-                          <>
-                            <ShieldCheck className="h-4 w-4" />
-                            <span>Bug Agent: Re-Verify & Close Ticket</span>
-                          </>
-                        )}
-                      </button>
                     </div>
                   )}
                 </div>
@@ -511,7 +495,7 @@ export function Stage4Bugs({
                   <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#0ECB81]" />
                   <div>
                     <div className="text-sm font-bold text-[#0ECB81]">
-                      Ticket Re-Verified & Closed in {activeBug.tracker}
+                      Report closed
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-[#EAECEF]">
                       {activeBug.verificationSummary}

@@ -1,5 +1,6 @@
 "use client";
 
+import { requirementText } from "@/lib/settings";
 import React, { useState } from "react";
 import {
   AlertTriangle,
@@ -18,13 +19,11 @@ import {
 } from "lucide-react";
 import {
   RequirementsAnalysisResult,
-  TrackerProvider,
   UserStory,
 } from "@/types/qa";
 
 interface Stage1RequirementsProps {
   story: UserStory;
-  sampleStories: UserStory[];
   onStoryChange: (story: UserStory) => void;
   analysis: RequirementsAnalysisResult | null;
   isAnalyzing: boolean;
@@ -37,7 +36,6 @@ interface Stage1RequirementsProps {
 
 export function Stage1Requirements({
   story,
-  sampleStories,
   onStoryChange,
   analysis,
   isAnalyzing,
@@ -74,7 +72,6 @@ export function Stage1Requirements({
     const lines = [
       `# questions.md — ${story.id}: ${story.title}`,
       ``,
-      `- **Tracker:** ${story.tracker} | **Priority:** ${story.priority}`,
       `- **Readiness Score:** ${analysis.readinessScore}/100`,
       `- **Engine:** ${analysis.modelUsed}`,
       ``,
@@ -119,131 +116,21 @@ export function Stage1Requirements({
 
   return (
     <div className="grid gap-6 lg:grid-cols-12">
-      {/* LEFT PANEL: USER STORY INPUT (AZURE DEVOPS / JIRA) */}
       <div className="space-y-4 lg:col-span-5">
         <div className="bn-card overflow-hidden">
-          <div className="flex items-center justify-between border-b border-[#2B3139] bg-[#1E2329] px-5 py-3.5">
-            <div>
-              <div className="text-[10px] font-bold tracking-wider text-[#38BDF8] uppercase">
-                AZURE DEVOPS / JIRA SOURCE
-              </div>
-              <h3 className="text-sm font-semibold text-[#EAECEF]">
-                User Story & Acceptance Criteria
-              </h3>
-            </div>
-            <select
-              value={story.tracker}
-              onChange={(e) =>
-                onStoryChange({
-                  ...story,
-                  tracker: e.target.value as TrackerProvider,
-                })
-              }
-              className="bn-input px-2.5 py-1 text-xs font-medium"
-            >
-              <option value="Jira">Jira</option>
-              <option value="Azure DevOps">Azure DevOps</option>
-            </select>
-          </div>
-
           <div className="space-y-4 p-5">
-            {/* Preset Quick Switcher */}
-            <div>
-              <label className="mb-1.5 block text-[11px] font-medium text-[#848E9C]">
-                Load Sample Story Preset
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {sampleStories.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => onStoryChange(s)}
-                    className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-                      story.id === s.id
-                        ? "border-[#F0B90B] bg-[#F0B90B]/15 text-[#F0B90B]"
-                        : "border-[#2B3139] bg-[#0B0E11] text-[#B7BDC6] hover:border-[#474D57]"
-                    }`}
-                  >
-                    <span className="font-mono-num">{s.id}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3">
-              <div>
-                <label className="mb-1 block text-xs text-[#848E9C]">
-                  Story ID
-                </label>
-                <input
-                  type="text"
-                  value={story.id}
-                  onChange={(e) =>
-                    onStoryChange({ ...story, id: e.target.value })
-                  }
-                  className="bn-input font-mono-num w-full px-3 py-2 text-xs"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-[#848E9C]">
-                  Priority
-                </label>
-                <select
-                  value={story.priority}
-                  onChange={(e) =>
-                    onStoryChange({
-                      ...story,
-                      priority: e.target.value as "P0" | "P1" | "P2",
-                    })
-                  }
-                  className="bn-input w-full px-3 py-2 text-xs"
-                >
-                  <option value="P0">P0 • Critical</option>
-                  <option value="P1">P1 • High</option>
-                  <option value="P2">P2 • Normal</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs text-[#848E9C]">
-                  Sprint
-                </label>
-                <input
-                  type="text"
-                  value={story.sprint}
-                  onChange={(e) =>
-                    onStoryChange({ ...story, sprint: e.target.value })
-                  }
-                  className="bn-input w-full px-3 py-2 text-xs"
-                />
-              </div>
-            </div>
-
             <div>
               <label className="mb-1 block text-xs text-[#848E9C]">
-                Story Title
-              </label>
-              <input
-                type="text"
-                value={story.title}
-                onChange={(e) =>
-                  onStoryChange({ ...story, title: e.target.value })
-                }
-                placeholder="Enter user story title..."
-                className="bn-input w-full px-3 py-2 text-sm font-medium"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs text-[#848E9C]">
-                Description
+                Requirement
               </label>
               <textarea
-                rows={3}
+                rows={7}
+                aria-label="Requirement"
                 value={story.description}
                 onChange={(e) =>
-                  onStoryChange({ ...story, description: e.target.value })
+                  onStoryChange({ ...story, ...requirementText(e.target.value) })
                 }
-                placeholder="As a user, I want..."
+                placeholder="Type or paste your requirement…"
                 className="bn-input w-full px-3 py-2 text-xs leading-relaxed"
               />
             </div>
@@ -329,12 +216,12 @@ export function Stage1Requirements({
               {isAnalyzing ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Gemini Analyzing Requirements...</span>
+                  <span>Analyzing…</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="h-4 w-4" />
-                  <span>Run Requirements Analysis Agent</span>
+                  <span>Analyze requirement</span>
                 </>
               )}
             </button>
@@ -342,7 +229,7 @@ export function Stage1Requirements({
         </div>
       </div>
 
-      {/* RIGHT PANEL: GEMINI FINDINGS + HUMAN TOUCHPOINT #1 (PRODUCT TEAM questions.md) */}
+      {/* RIGHT PANEL: AI FINDINGS + HUMAN TOUCHPOINT #1 (PRODUCT TEAM questions.md) */}
       <div className="space-y-6 lg:col-span-7">
         {!analysis ? (
           <div className="bn-card flex min-h-[460px] flex-col items-center justify-center p-10 text-center">
@@ -350,17 +237,9 @@ export function Stage1Requirements({
               <FileText className="h-7 w-7" />
             </div>
             <h3 className="text-lg font-bold text-[#EAECEF]">
-              Stage 1: Requirements Analysis Agent Ready
+              Ready for your requirement
             </h3>
-            <p className="mt-2 max-w-md text-xs leading-relaxed text-[#848E9C]">
-              Review your User Story on the left and click{" "}
-              <strong className="text-[#F0B90B]">
-                Run Requirements Analysis Agent
-              </strong>
-              . Gemini AI will inspect for gaps, ambiguities, and contradictions
-              and generate <code className="text-[#C084FC]">questions.md</code>{" "}
-              for the Product Team.
-            </p>
+            <p className="mt-2 text-sm text-[#aab1bc]">Enter a requirement to identify gaps and questions.</p>
           </div>
         ) : (
           <>
@@ -373,9 +252,7 @@ export function Stage1Requirements({
                       AGENT 01 OUTPUT
                     </span>
                     <span className="font-mono-num rounded bg-[#0B0E11] px-2 py-0.5 text-[11px] text-[#848E9C]">
-                      {analysis.mode === "gemini"
-                        ? `Gemini • ${analysis.modelUsed}`
-                        : analysis.modelUsed}
+                      {analysis.modelUsed}
                     </span>
                   </div>
                   <p className="text-sm leading-relaxed text-[#EAECEF]">

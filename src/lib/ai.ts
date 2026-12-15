@@ -1,0 +1,93 @@
+import { GoogleGenAI } from "@google/genai";
+import { AIProvider } from "@/types/qa";
+import { providers } from "./settings";
+
+export function serverConfig() {
+  return {
+    gemini: { key: process.env.GEMINI_API_KEY, model: process.env.GEMINI_MODEL || "gemini-3.5-flash" },
+    openai: { key: process.env.OPENAI_API_KEY, model: process.env.OPENAI_MODEL || "gpt-4.1-mini", url: "https://api.openai.com/v1" },
+    openrouter: { key: process.env.OPENROUTER_API_KEY, model: process.env.OPENROUTER_MODEL || "openai/gpt-4.1-mini", url: "https://openrouter.ai/api/v1" },
+    custom: { key: process.env.AI_API_KEY, model: process.env.AI_MODEL || "", url: process.env.AI_BASE_URL?.trim() },
+  };
+}
+
+export function resolveAIConfig(headers: Headers) {
+  const provider = (headers.get("x-ai-provider") || "gemini") as AIProvider;
+  if (!Object.hasOwn(providers, provider)) throw new Error("Unsupported AI provider.");
+  const config = serverConfig()[provider];
+  const legacyKey = provider === "gemini" ? headers.get("x-gemini-api-key") : null;
+  const legacyModel = provider === "gemini" ? headers.get("x-gemini-model") : null;
+  const apiKey = headers.get("x-ai-api-key")?.trim() || legacyKey?.trim() || config.key?.trim();
+  const model = headers.get("x-ai-model")?.trim() || legacyModel?.trim() || config.model.trim();
+  if (apiKey && !model) throw new Error("Enter a model in AI settings.");
+  return { provider, apiKey, model };
+}
+
+interface AIRequest {
+  provider: AIProvider;
+  model: string;
+  apiKey: string;
+  systemInstruction: string;
+  prompt: string;
+}
+
+export async function callAIText(params: AIRequest, json = false): Promise<string> {
+  const { provider, model, apiKey, systemInstruction, prompt } = params;
+  let text: string | undefined;
+  if (provider === "gemini") {
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model,
+      contents: prompt,
+      config: {
+        systemInstruction,
+        responseMimeType: json ? "application/json" : "text/plain",
+        temperature: json ? 0.25 : 0.2,
+      },
+    });
+    text = response.text;
+  } else {
+    const base = serverConfig()[provider].url;
+    if (!base) throw new Error("Configure AI_BASE_URL in .env.local.");
+    const response = await fetch(base.replace(/\/+$/, "") + "/chat/completions", {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(120000),
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: systemInstruction },
+          { role: "user", content: prompt },
+        ],
+        ...(json && provider === "openai" ? { response_format: { type: "json_object" } } : {}),
+      }),
+    });
+    if (!response.ok) throw new Error(`${providers[provider]} returned HTTP ${response.status}. Check your key and model.`);
+    const data = await response.json();
+    text = data.choices?.[0]?.message?.content;
+  }
+  if (!text?.trim()) throw new Error("The AI provider returned an empty response.");
+  return text.trim();
+}
+
+export async function callAIJSON<T>(params: AIRequest): Promise<T> {
+  const rawText = await callAIText(params, true);
+  // Strip accidental markdown code fences if present
+  const cleaned = rawText
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/\s*```$/, "")
+    .trim();
+
+  try {
+    return JSON.parse(cleaned) as T;
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start !== -1 && end !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1)) as T;
+    }
+    throw new Error("Failed to parse structured JSON response from the AI provider.");
+  }
+}

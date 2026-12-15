@@ -19,6 +19,7 @@ import {
   TestCase,
   TestCaseCategory,
   TestCaseReviewStatus,
+  AgentMode,
   UserStory,
 } from "@/types/qa";
 
@@ -26,7 +27,7 @@ interface Stage2TestCasesProps {
   story: UserStory;
   analysis: RequirementsAnalysisResult | null;
   testCases: TestCase[];
-  testCasesMeta: { mode: "gemini" | "demo"; modelUsed: string } | null;
+  testCasesMeta: { mode: AgentMode; modelUsed: string } | null;
   isGenerating: boolean;
   error: string | null;
   onGenerateTestCases: (categories: TestCaseCategory[]) => void;
@@ -140,7 +141,7 @@ export function Stage2TestCases({
                 AGENT 02 • TEST CASE WRITER
               </span>
               <span className="font-mono-num text-xs text-[#848E9C]">
-                {story.id} — {story.title}
+                {story.title || "Enter a requirement in the first stage to begin."}
               </span>
             </div>
             <p className="text-xs text-[#848E9C]">
@@ -181,7 +182,7 @@ export function Stage2TestCases({
             <button
               type="button"
               onClick={() => onGenerateTestCases(selectedCategories)}
-              disabled={isGenerating}
+              disabled={isGenerating || !story.title.trim()}
               className="bn-btn-primary flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm"
             >
               {isGenerating ? (
@@ -194,8 +195,8 @@ export function Stage2TestCases({
                   <Sparkles className="h-4 w-4" />
                   <span>
                     {testCases.length > 0
-                      ? "Regenerate with Gemini"
-                      : "Generate Test Cases with Gemini"}
+                      ? "Regenerate with AI"
+                      : "Generate Test Cases with AI"}
                   </span>
                 </>
               )}
@@ -222,7 +223,7 @@ export function Stage2TestCases({
           <p className="mt-2 max-w-md text-xs leading-relaxed text-[#848E9C]">
             Click{" "}
             <strong className="text-[#F0B90B]">
-              Generate Test Cases with Gemini
+              Generate Test Cases with AI
             </strong>{" "}
             above. The Test Case Writer Agent will produce automation-ready test
             scenarios for QA Engineer review.
@@ -243,9 +244,7 @@ export function Stage2TestCases({
                   </span>
                   {testCasesMeta && (
                     <span className="font-mono-num rounded bg-[#0B0E11] px-2 py-0.5 text-[10px] text-[#848E9C]">
-                      {testCasesMeta.mode === "gemini"
-                        ? `Gemini • ${testCasesMeta.modelUsed}`
-                        : testCasesMeta.modelUsed}
+                      {testCasesMeta.modelUsed}
                     </span>
                   )}
                 </div>

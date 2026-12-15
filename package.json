@@ -2,7 +2,7 @@
   "name": "ai-qa-agents-portal",
   "version": "1.0.0",
   "private": true,
-  "description": "Gemini AI-powered QA Agent Web Portal for Requirements Analysis, Test Case Generation, Playwright Automation Trigger, and Bug Lifecycle Management.",
+  "description": "AI-powered QA Agent Web Portal for Requirements Analysis, Test Case Generation, Playwright Automation Trigger, and Bug Lifecycle Management.",
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",
@@ -18,6 +18,7 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@tailwindcss/postcss": "^4.0.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",

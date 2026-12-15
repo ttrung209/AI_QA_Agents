@@ -102,13 +102,11 @@ export function Stage3Playwright({
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#F0B90B]" />
           <div className="text-xs leading-relaxed text-[#EAECEF]">
             <strong className="text-[#F0B90B]">
-              Playwright Automation Agent — Phase 2 Runner Hook Ready:
+              Playwright spec and simulation
             </strong>{" "}
-            Generate real TypeScript{" "}
+            Export TypeScript{" "}
             <code className="font-mono-num text-[#FCD535]">@playwright/test</code>{" "}
-            scripts with Gemini today and run instant staging dry-run telemetry.
-            Connect your live CI / local Playwright runner anytime via the
-            Webhook Adapter.
+            scripts for your own runner. The console displays simulated outcomes, including after a webhook dispatch.
           </div>
         </div>
         <button
@@ -302,12 +300,12 @@ Content-Type: application/json
                     {isRunningTests ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        <span>Running Playwright...</span>
+                        <span>Preparing simulation…</span>
                       </>
                     ) : (
                       <>
                         <Play className="h-4 w-4 fill-current" />
-                        <span>Trigger Playwright Agent</span>
+                        <span>{execMode === "webhook" ? "Dispatch & preview" : "Simulate run"}</span>
                       </>
                     )}
                   </button>
@@ -375,7 +373,7 @@ Content-Type: application/json
               <div className="flex items-center gap-2">
                 <Terminal className="h-4 w-4 text-[#0ECB81]" />
                 <span className="text-sm font-semibold text-[#EAECEF]">
-                  Playwright Test Runner Console
+                  Simulation results
                 </span>
               </div>
               {runResult && (
@@ -397,15 +395,14 @@ Content-Type: application/json
                   <Play className="h-6 w-6" />
                 </div>
                 <h4 className="text-base font-bold text-[#EAECEF]">
-                  Awaiting Playwright Trigger
+                  No simulation yet
                 </h4>
                 <p className="mt-2 max-w-sm text-xs leading-relaxed text-[#848E9C]">
                   Click{" "}
                   <strong className="text-[#F0B90B]">
-                    Trigger Playwright Agent
+                    Simulate run
                   </strong>{" "}
-                  to run your approved test suite, inspect live console output,
-                  and route any failing traces straight to Stage 4 Bug Agent.
+                  to preview results for your approved suite and practice drafting a bug report.
                 </p>
               </div>
             ) : (
@@ -418,7 +415,7 @@ Content-Type: application/json
                 )}
 
                 {/* Run KPI Metrics */}
-                <div className="grid grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                   <div className="rounded-lg border border-[#2B3139] bg-[#0B0E11] p-3">
                     <div className="text-[10px] text-[#848E9C] uppercase">
                       Total
@@ -514,7 +511,7 @@ Content-Type: application/json
                               className="bn-btn-primary flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs"
                             >
                               <Bug className="h-3.5 w-3.5" />
-                              <span>File Bug with Bug Agent</span>
+                              <span>Draft sample bug</span>
                               <ArrowRight className="h-3.5 w-3.5" />
                             </button>
                           </div>
@@ -528,7 +525,7 @@ Content-Type: application/json
                   <div className="flex items-center gap-2 rounded-lg border border-[#0ECB81]/30 bg-[#0ECB81]/10 px-4 py-3 text-xs text-[#0ECB81]">
                     <CheckCircle2 className="h-4 w-4" />
                     <span>
-                      All {runResult.passed} automated checks passed on staging!
+                      All {runResult.passed} checks passed in the simulation.
                     </span>
                   </div>
                 )}

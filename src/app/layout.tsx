@@ -15,9 +15,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "QA.AI — Gemini AI QA Agent Portal",
+  title: "QA.AI — QA workspace",
   description:
-    "Autonomous 4-agent QA workflow powered by Google Gemini AI: Requirements Analysis, Test Case Generation, Playwright Automation Trigger, and Bug Lifecycle Management.",
+    "Manual requirements and AI-assisted QA workflow with Requirements Analysis, Test Case Generation, Playwright Automation Trigger, and Bug Lifecycle Management.",
 };
 
 export default function RootLayout({

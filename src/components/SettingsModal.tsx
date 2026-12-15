@@ -2,41 +2,38 @@
 
 import React, { useState } from "react";
 import {
-  CheckCircle2,
   Eye,
   EyeOff,
   KeyRound,
-  Link2,
   Play,
-  ShieldCheck,
   Sparkles,
   X,
 } from "lucide-react";
-import { GeminiModel, PortalSettings, TrackerProvider } from "@/types/qa";
+import { providers } from "@/lib/settings";
+import { AIProvider, PortalSettings, ProviderStatus } from "@/types/qa";
 
 interface SettingsModalProps {
-  isOpen: boolean;
   onClose: () => void;
   settings: PortalSettings;
-  serverKeyConfigured: boolean;
+  status: ProviderStatus;
   onSave: (next: PortalSettings) => void;
 }
 
 export function SettingsModal({
-  isOpen,
   onClose,
   settings,
-  serverKeyConfigured,
+  status,
   onSave,
 }: SettingsModalProps) {
   const [draft, setDraft] = useState<PortalSettings>(settings);
   const [showKey, setShowKey] = useState(false);
 
-  if (!isOpen) return null;
+  const selected = status[draft.provider];
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    onSave(draft);
+    if (selected?.available === false) return;
+    onSave({ ...draft, model: draft.model.trim(), apiKey: draft.apiKey.trim() });
     onClose();
   };
 
@@ -51,14 +48,15 @@ export function SettingsModal({
             </div>
             <div>
               <h2 className="text-base font-semibold text-[#EAECEF]">
-                Gemini AI & Pipeline Integrations
+                AI & Playwright settings
               </h2>
               <p className="text-xs text-[#848E9C]">
-                Configure live Gemini AI keys, Jira / Azure DevOps tracker, and Playwright Runner hooks.
+                Use one AI provider across all four agents.
               </p>
             </div>
           </div>
           <button
+            aria-label="Close settings"
             onClick={onClose}
             className="rounded-lg p-1.5 text-[#848E9C] hover:bg-[#2B3139] hover:text-[#EAECEF]"
           >
@@ -67,169 +65,54 @@ export function SettingsModal({
         </div>
 
         <form onSubmit={handleSave} className="max-h-[78vh] space-y-6 overflow-y-auto p-6">
-          {/* Gemini AI Section */}
-          <section className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#EAECEF]">
-                <KeyRound className="h-4 w-4 text-[#F0B90B]" />
-                <span>Google Gemini AI Configuration</span>
-              </div>
-              <a
-                href="https://aistudio.google.com/apikey"
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs font-medium text-[#F0B90B] hover:underline"
-              >
-                Get Gemini API Key ↗
-              </a>
-            </div>
-
+          <section className="space-y-4 text-sm">
+            <h3 className="flex items-center gap-2 font-semibold">
+              <KeyRound size={16} className="text-[#ffcb36]" /> AI connection
+            </h3>
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-xs font-medium text-[#B7BDC6]">
-                  Gemini API Key{" "}
-                  <span className="text-[#848E9C]">
-                    (Leave blank to run Interactive Demo Mode)
-                  </span>
-                </label>
-                <div className="relative">
-                  <input
-                    type={showKey ? "text" : "password"}
-                    value={draft.geminiApiKey}
-                    onChange={(e) =>
-                      setDraft({ ...draft, geminiApiKey: e.target.value })
-                    }
-                    placeholder="AIzaSy..."
-                    className="bn-input font-mono-num w-full py-2.5 pl-3.5 pr-10 text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowKey((v) => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#848E9C] hover:text-[#EAECEF]"
-                  >
-                    {showKey ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-                <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-[#848E9C]">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[#0ECB81]" />
-                  Stored only in your browser localStorage and forwarded directly to your local Next.js API route.
-                </p>
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#B7BDC6]">
-                  Gemini Model
-                </label>
-                <select
-                  value={draft.geminiModel}
-                  onChange={(e) =>
+              <label>Provider
+                <select className="bn-input mt-1.5 w-full p-2.5" value={draft.provider}
+                  onChange={event => {
+                    const provider = event.target.value as AIProvider;
+                    setShowKey(false);
                     setDraft({
-                      ...draft,
-                      geminiModel: e.target.value as GeminiModel,
-                    })
-                  }
-                  className="bn-input w-full px-3 py-2.5 text-sm"
-                >
-                  <option value="gemini-3.5-flash">
-                    gemini-3.5-flash (Recommended • Fast & Smart)
-                  </option>
-                  <option value="gemini-3.5-flash-lite">
-                    gemini-3.5-flash-lite (Ultra-Low Latency)
-                  </option>
-                  <option value="gemini-3.1-pro-preview">
-                    gemini-3.1-pro-preview (Deep QA Reasoning)
-                  </option>
+                      ...draft, provider,
+                      apiKey: provider === settings.provider ? settings.apiKey : "",
+                      model: provider === settings.provider ? settings.model : "",
+                    });
+                  }}>
+                  {Object.entries(providers).map(([id, name]) => (
+                    <option key={id} value={id}>{name}</option>
+                  ))}
                 </select>
-              </div>
-
-              <div className="flex items-end">
-                <div className="w-full rounded-lg border border-[#2B3139] bg-[#0B0E11] px-3.5 py-2.5 text-xs">
-                  <div className="text-[#848E9C]">Current Engine Mode</div>
-                  <div className="mt-0.5 flex items-center gap-1.5 font-semibold">
-                    {draft.geminiApiKey.trim() || serverKeyConfigured ? (
-                      <>
-                        <CheckCircle2 className="h-3.5 w-3.5 text-[#0ECB81]" />
-                        <span className="text-[#0ECB81]">
-                          {draft.geminiApiKey.trim()
-                            ? "Live Gemini AI (Browser Key)"
-                            : "Live Gemini AI (.env.local)"}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="h-3.5 w-3.5 text-[#F0B90B]" />
-                        <span className="text-[#F0B90B]">Interactive Demo Mode</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
+              </label>
+              <label>Model
+                <input className="bn-input mt-1.5 w-full p-2.5"
+                  value={draft.model} placeholder={selected?.model || "Model ID"}
+                  required={draft.provider === "custom" && !selected?.model}
+                  onChange={event => setDraft({ ...draft, model: event.target.value })} />
+              </label>
             </div>
-          </section>
-
-          <hr className="border-[#2B3139]" />
-
-          {/* Issue Tracker Section */}
-          <section className="space-y-4">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#EAECEF]">
-              <Link2 className="h-4 w-4 text-[#38BDF8]" />
-              <span>Azure DevOps / Jira Tracker</span>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#B7BDC6]">
-                  Platform
-                </label>
-                <select
-                  value={draft.trackerProvider}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      trackerProvider: e.target.value as TrackerProvider,
-                    })
-                  }
-                  className="bn-input w-full px-3 py-2.5 text-sm"
-                >
-                  <option value="Jira">Jira Cloud / Server</option>
-                  <option value="Azure DevOps">Azure DevOps Boards</option>
-                </select>
+            {selected?.available === false && (
+              <p className="text-xs text-amber-300">Set AI_BASE_URL in .env.local and restart the server to enable this provider.</p>
+            )}
+            <div>
+              <label htmlFor="ai-key">API key</label>
+              <div className="relative mt-1.5">
+                <input id="ai-key" type={showKey ? "text" : "password"} autoComplete="off"
+                  className="bn-input w-full p-2.5 pr-12"
+                  placeholder={selected?.configured ? "Using server key" : "Leave blank for demo mode"}
+                  value={draft.apiKey}
+                  onChange={event => setDraft({ ...draft, apiKey: event.target.value })} />
+                <button type="button" aria-label={showKey ? "Hide key" : "Show key"}
+                  onClick={() => setShowKey(!showKey)}
+                  className="absolute inset-y-0 right-0 px-3 text-[#adb5c1]">
+                  {showKey ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
               </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#B7BDC6]">
-                  Project Key
-                </label>
-                <input
-                  type="text"
-                  value={draft.trackerProjectKey}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      trackerProjectKey: e.target.value.toUpperCase(),
-                    })
-                  }
-                  placeholder="QA"
-                  className="bn-input font-mono-num w-full px-3 py-2.5 text-sm"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#B7BDC6]">
-                  Instance URL
-                </label>
-                <input
-                  type="url"
-                  value={draft.trackerBaseUrl}
-                  onChange={(e) =>
-                    setDraft({ ...draft, trackerBaseUrl: e.target.value })
-                  }
-                  placeholder="https://org.atlassian.net"
-                  className="bn-input w-full px-3 py-2.5 text-sm"
-                />
-              </div>
+              <p className="mt-2 text-xs text-[#abb2bc]">
+                Keys entered here are saved in this browser. Saving a different provider replaces the saved key.
+              </p>
             </div>
           </section>
 
@@ -314,7 +197,7 @@ export function SettingsModal({
               Cancel
             </button>
             <button
-              type="submit"
+              type="submit" disabled={selected?.available === false}
               className="bn-btn-primary rounded-lg px-5 py-2 text-sm"
             >
               Save Configuration

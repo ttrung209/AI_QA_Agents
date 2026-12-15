@@ -25,7 +25,7 @@ export async function POST(request: NextRequest) {
     const browser = body.browser || "chromium";
     const mode = body.mode || "simulation";
     const webhookUrl =
-      body.webhookUrl?.trim() ||
+      (process.env.VERCEL ? "" : body.webhookUrl?.trim()) ||
       process.env.PLAYWRIGHT_RUNNER_WEBHOOK_URL?.trim() ||
       "";
     const injectRealisticFailure = body.injectRealisticFailure ?? true;
@@ -45,6 +45,7 @@ export async function POST(request: NextRequest) {
       try {
         const res = await fetch(webhookUrl, {
           method: "POST",
+          redirect: "error",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             runId,
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest) {
           signal: AbortSignal.timeout(6000),
         });
         webhookNotice = res.ok
-          ? `Dispatched live trigger to webhook (${res.status} OK). Showing local telemetry preview until callback completes.`
+          ? `Dispatched live trigger to webhook (${res.status} OK). Results below are simulated.`
           : `Webhook responded with HTTP ${res.status}. Fell back to staging dry-run telemetry.`;
       } catch {
         webhookNotice =
@@ -65,7 +66,7 @@ export async function POST(request: NextRequest) {
       }
     } else if (mode === "webhook") {
       webhookNotice =
-        "No live Playwright webhook URL configured yet (Phase 2 integration). Executed realistic dry-run simulation.";
+        "No runner configured on the server. Showing a simulated run.";
     }
 
     // Pick at most 1 edge/negative case to simulate a realistic staging failure so Stage 4 Bug Agent can be exercised immediately
@@ -123,8 +124,8 @@ export async function POST(request: NextRequest) {
       `[config] browser=${browser} | target=${stagingUrl} | spec=${body.specFilename || "generated.spec.ts"} | workers=4`,
       `[mode] ${
         mode === "webhook"
-          ? "Webhook Trigger Adapter (Phase 2 Runner Ready)"
-          : "Staging Dry-Run Simulator (Playwright Runner Ready to Connect)"
+          ? "Simulation with webhook requested"
+          : "Simulation"
       }`,
       ...caseResults.map((r) =>
         r.status === "passed"
@@ -135,8 +136,8 @@ export async function POST(request: NextRequest) {
         totalDuration / 1000
       ).toFixed(2)}s`,
       failed > 0
-        ? `[handoff] ${failed} failure trace(s) queued for Stage 4 Bug Agent analysis.`
-        : `[handoff] All tests green — release gate passed.`,
+        ? `[handoff] ${failed} simulated failure(s) available for bug drafting.`
+        : `[handoff] All simulated checks passed.`,
     ];
 
     const result: PlaywrightRunResult = {
