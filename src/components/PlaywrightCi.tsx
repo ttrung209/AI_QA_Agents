@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Download, ExternalLink, Loader2, Play } from "lucide-react";
 import { ciCases, type CiCase, type CiResult } from "@/lib/ci-cases";
-import type { TestCase } from "@/types/qa";
+import type { PlaywrightSpec, TestCase } from "@/types/qa";
 
 interface RunState {
   id: number;
@@ -28,14 +28,17 @@ function label(status: string, conclusion?: string | null) {
   return (conclusion || "completed").replaceAll("_", " ");
 }
 
-export function PlaywrightCi({ approvedCases, onDraft }: {
+export function PlaywrightCi({ approvedCases, spec, onDraft }: {
   approvedCases: TestCase[];
+  spec: PlaywrightSpec | null;
   onDraft: (testCase: TestCase, result: CiResult, runUrl: string) => void;
 }) {
   const [bindings, setBindings] = useState<Partial<Record<CiCase, string>>>({});
   const [submitted, setSubmitted] = useState<Partial<Record<CiCase, TestCase>>>({});
   const keys = Object.keys(ciCases) as CiCase[];
-  const selected = keys.filter((key) => approvedCases.some(({ id }) => id === bindings[key]));
+  const selected = spec
+    ? approvedCases.map(({ id }) => id)
+    : keys.filter((key) => approvedCases.some(({ id }) => id === bindings[key]));
   const duplicate = selected.length === 2 && bindings[selected[0]] === bindings[selected[1]];
   const [token, setToken] = useState("");
   const [run, setRun] = useState<RunState | null>(null);
@@ -84,7 +87,11 @@ export function PlaywrightCi({ approvedCases, onDraft }: {
       const res = await fetch("/api/playwright-ci", {
         method: "POST",
         headers: { Authorization: `Bearer ${token.trim()}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ cases: selected.length === 2 ? "both" : selected[0] }),
+        body: JSON.stringify(spec ? {
+          specCode: spec.code,
+          caseMap: approvedCases.map(({ id, title }) => ({ id, title })),
+          stagingUrl: "https://qaagent.minhstudy.com",
+        } : { cases: selected.length === 2 ? "both" : selected[0] }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not start the run.");
@@ -108,9 +115,9 @@ export function PlaywrightCi({ approvedCases, onDraft }: {
         </p>
       </div>
       <form onSubmit={startRun} className="flex flex-wrap items-end gap-3">
-        {keys.map((key) => (
+        {!spec && keys.map((key) => (
           <label key={key} className="w-full text-sm">
-            {ciCases[key]}
+            {ciCases[key as keyof typeof ciCases]}
             <select className="bn-input ml-3 rounded-lg px-2 py-1"
               value={selected.includes(key) ? bindings[key] : ""}
               disabled={starting || Boolean(run && !finished)}
@@ -120,7 +127,8 @@ export function PlaywrightCi({ approvedCases, onDraft }: {
             </select>
           </label>
         ))}
-        {!approvedCases.length && <p className="w-full text-sm">Approve a matching test case in the workspace first.</p>}
+        {spec && <p className="w-full text-sm text-[#0ECB81]">Generated approved spec ready. {approvedCases.length} case(s) will run in CI.</p>}
+        {!approvedCases.length && <p className="w-full text-sm">Approve a test case and generate its spec first.</p>}
         {duplicate && <p className="w-full text-sm">Select a different case for each script.</p>}
         <label className="min-w-0 flex-[1_1_240px] text-sm">
           GitHub access token

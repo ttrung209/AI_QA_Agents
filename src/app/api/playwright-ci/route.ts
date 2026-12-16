@@ -7,6 +7,7 @@ const workflow = "qa-playwright.yml";
 const workflowRef = process.env.QA_PLAYWRIGHT_REF || "main";
 const apiRoot = `https://api.github.com/repos/${repository}/actions`;
 const webRoot = `https://github.com/${repository}/actions/runs`;
+const MAX_SPEC_BYTES = 60_000;
 
 function response(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -45,13 +46,28 @@ export async function POST(request: Request) {
   if (!authorization) return response({ error: "Enter a GitHub access token." }, 401);
 
   try {
-    const { cases = "both" } = request.body ? await request.json() : {};
-    if (!["requirement", "provider", "both"].includes(cases)) {
+    const body = request.body ? await request.json() as {
+      cases?: string;
+      specCode?: string;
+      caseMap?: Array<{ id: string; title: string }>;
+      stagingUrl?: string;
+    } : {};
+    const { cases = "both", specCode, caseMap, stagingUrl } = body;
+    if (!specCode && !["requirement", "provider", "both"].includes(cases)) {
       return response({ error: "Select a reviewed Playwright test." }, 400);
     }
+    if (specCode && (!Array.isArray(caseMap) || caseMap.length === 0 || new TextEncoder().encode(specCode).length > MAX_SPEC_BYTES)) {
+      return response({ error: "The approved Playwright spec is missing, invalid or too large." }, 400);
+    }
+    const encoded = (value: string) => Buffer.from(value, "utf8").toString("base64");
     const dispatch = await githubRequest(`/workflows/${workflow}/dispatches`, authorization, {
       method: "POST",
-      body: JSON.stringify({ ref: workflowRef, inputs: { cases } }),
+      body: JSON.stringify({ ref: workflowRef, inputs: {
+        cases,
+        spec_b64: specCode ? encoded(specCode) : "",
+        case_map_b64: caseMap ? encoded(JSON.stringify(caseMap)) : "",
+        base_url: stagingUrl || "https://qaagent.minhstudy.com",
+      } }),
     });
     if (!dispatch.ok) return githubError(dispatch.status, "GitHub could not start the workflow.");
     const { workflow_run_id: id } = await dispatch.json();

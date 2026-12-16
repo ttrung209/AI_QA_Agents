@@ -8,6 +8,19 @@ on:
         type: choice
         options: [requirement, provider, both]
         default: both
+      spec_b64:
+        description: Base64-encoded approved Playwright spec
+        required: false
+        type: string
+      case_map_b64:
+        description: Base64-encoded approved case mapping
+        required: false
+        type: string
+      base_url:
+        description: Staging base URL
+        required: false
+        default: https://qaagent.minhstudy.com
+        type: string
 
 permissions:
   contents: read
@@ -32,11 +45,26 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
+      - name: Prepare approved generated spec
+        if: ${{ inputs.spec_b64 != '' }}
+        env:
+          SPEC_B64: ${{ inputs.spec_b64 }}
+          CASE_MAP_B64: ${{ inputs.case_map_b64 }}
+        run: |
+          mkdir -p generated
+          printf '%s' "$SPEC_B64" | base64 --decode > generated/approved.spec.ts
+          printf '%s' "$CASE_MAP_B64" | base64 --decode > generated/cases.json
       - name: Run browser tests
         env:
           SELECTED_CASES: ${{ inputs.cases }}
+          CASE_MAP: ${{ inputs.case_map_b64 }}
+          PLAYWRIGHT_BASE_URL: ${{ inputs.base_url }}
           PLAYWRIGHT_CI_STAGING: '1'
         run: |
+          if [ -n "${{ inputs.spec_b64 }}" ]; then
+            npx playwright test generated/approved.spec.ts --project="${{ matrix.profile }}" --reporter=line,./e2e/ci-reporter.ts
+            exit $?
+          fi
           case "$SELECTED_CASES" in
             requirement) pattern='@requirement ' ;;
             provider) pattern='@provider ' ;;

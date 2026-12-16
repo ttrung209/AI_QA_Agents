@@ -7,7 +7,9 @@ export default class CiReporter implements Reporter {
   private results: CiResult[] = [];
 
   onTestEnd(test: TestCase, result: TestResult) {
-    const key = test.title.match(/^@(requirement|provider) /)?.[1] as CiCase | undefined;
+    const caseMap = process.env.CASE_MAP ? JSON.parse(process.env.CASE_MAP) as Array<{ id: string }> : [];
+    const key = caseMap.find(({ id }) => test.title.includes(id))?.id as CiCase | undefined
+      ?? test.title.match(/^@(requirement|provider) /)?.[1] as CiCase | undefined;
     if (!key) return;
     const trace = result.attachments.find(({ name, path }) => name === "trace" && path);
     this.results.push({

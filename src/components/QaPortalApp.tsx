@@ -35,6 +35,7 @@ import { PlaywrightCi } from "./PlaywrightCi";
 import { Stage3Playwright } from "./Stage3Playwright";
 import { Stage4Bugs } from "./Stage4Bugs";
 import { ProgressRoadmap } from "./ProgressRoadmap";
+import { QualityEvals } from "./QualityEvals";
 import { readWorkspace, writeWorkspace } from "@/lib/workspacePersistence";
 
 const SETTINGS_STORAGE_KEY = "qa_ai_portal_settings_v1";
@@ -695,7 +696,7 @@ export function QaPortalApp() {
         )}
 
         <div hidden={activeTab !== "playwright"} className="mx-auto max-w-[1440px] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-          <PlaywrightCi approvedCases={approvedCases} onDraft={(testCase, result, runUrl) => {
+          <PlaywrightCi approvedCases={approvedCases} spec={playwrightSpec} onDraft={(testCase, result, runUrl) => {
             const id = crypto.randomUUID();
             const draft: BugTicket = {
               id,
@@ -775,7 +776,7 @@ export function QaPortalApp() {
             />
           </div>
         )}
-        {activeTab === "roadmap" && <ProgressRoadmap />}
+        {activeTab === "roadmap" && <div className="space-y-6"><ProgressRoadmap /><div className="mx-auto max-w-[1440px] px-4 pb-8 sm:px-6 lg:px-8"><QualityEvals cases={testCases} /></div></div>}
       </main>
 
       {/* SETTINGS MODAL */}

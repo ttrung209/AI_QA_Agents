@@ -3,7 +3,7 @@ export const ciCases = {
   provider: "Switch AI providers without carrying the previous key",
 } as const;
 
-export type CiCase = keyof typeof ciCases;
+export type CiCase = keyof typeof ciCases | string;
 
 export interface CiResult {
   key: CiCase;
