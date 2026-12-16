@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, CheckCircle2, Circle, ExternalLink } from "lucide-react";
+import { ArrowRight, CheckCircle2, Circle } from "lucide-react";
 
 const completed = [
   "Phase 1: versioned browser persistence for the workspace",
@@ -61,6 +61,6 @@ export function ProgressRoadmap() {
 
     <section className="bn-card p-6"><h2 className="text-lg font-semibold text-[#EAECEF]">Portfolio projects to build</h2><div className="mt-4 grid gap-4 md:grid-cols-3">{[["Agentic test analyst", "PRD → risks → test charter → cases → traceability with human review and eval regression."], ["AI red-team lab", "Prompt injection, tool misuse and PII leakage against a controlled agent."], ["CI quality gate", "Playwright/API plus AI evals in CI, failing the build when regression or unsafe action exceeds a threshold."]].map(([title, detail]) => <div key={title} className="rounded-lg border border-white/10 p-4"><h3 className="font-semibold text-[#EAECEF]">{title}</h3><p className="mt-2 text-sm leading-6 text-[#9ba5b1]">{detail}</p></div>)}</div></section>
 
-    <section className="bn-card flex flex-wrap items-center justify-between gap-4 p-5"><div><h2 className="font-semibold text-[#EAECEF]">Detailed reference</h2><p className="mt-1 text-sm text-[#9ba5b1]">This page now contains the English reference content from the Senior QA AI-native guide.</p></div><a href="file:///Users/trungle/Documents/Codex/2026-12-16/nghien-cuu-bai-viet-nay-ap/outputs/sr-qa-ai-native-guide.html" target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-[#ffcb36] px-4 py-2 text-sm font-semibold text-[#0b0e11]">Open local guide <ExternalLink size={15} /></a></section>
+    <section className="bn-card flex flex-wrap items-center justify-between gap-4 p-5"><div><h2 className="font-semibold text-[#EAECEF]">Detailed reference</h2><p className="mt-1 text-sm text-[#9ba5b1]">The full Senior QA guide is now available inside the portal. Use the Guide tab in the navigation.</p></div><span className="rounded-lg bg-[#ffcb36] px-4 py-2 text-sm font-semibold text-[#0b0e11]">Open Guide tab</span></section>
   </div>;
 }

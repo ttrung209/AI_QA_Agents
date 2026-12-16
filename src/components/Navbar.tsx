@@ -1,6 +1,6 @@
 "use client";
 
-import { Bug, House, PanelsTopLeft, Play, Settings, SquareCheckBig, Map } from "lucide-react";
+import { Bug, House, PanelsTopLeft, Play, Settings, SquareCheckBig, Map, BookOpen } from "lucide-react";
 import { providers } from "@/lib/settings";
 import { ActiveTab, PortalSettings } from "@/types/qa";
 
@@ -25,6 +25,7 @@ export function Navbar({
     { id: "playwright", label: "Playwright", icon: Play, count: 0 },
     { id: "bugs", label: "Bugs", icon: Bug, count: openBugCount },
     { id: "roadmap", label: "Roadmap", icon: Map, count: 0 },
+    { id: "guide", label: "Guide", icon: BookOpen, count: 0 },
   ] as const;
 
   return (

@@ -154,5 +154,5 @@ export interface BugTicket {
   mode: AgentMode | "evidence";
 }
 
-export type ActiveTab = "overview" | "workspace" | "playwright" | "bugs" | "roadmap";
+export type ActiveTab = "overview" | "workspace" | "playwright" | "bugs" | "roadmap" | "guide";
 export type AgentStage = 1 | 2 | 3 | 4;

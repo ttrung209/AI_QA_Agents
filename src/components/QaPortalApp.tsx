@@ -36,6 +36,7 @@ import { Stage3Playwright } from "./Stage3Playwright";
 import { Stage4Bugs } from "./Stage4Bugs";
 import { ProgressRoadmap } from "./ProgressRoadmap";
 import { QualityEvals } from "./QualityEvals";
+import { SeniorQaGuide } from "./SeniorQaGuide";
 import { readWorkspace, writeWorkspace } from "@/lib/workspacePersistence";
 
 const SETTINGS_STORAGE_KEY = "qa_ai_portal_settings_v1";
@@ -777,6 +778,7 @@ export function QaPortalApp() {
           </div>
         )}
         {activeTab === "roadmap" && <div className="space-y-6"><ProgressRoadmap /><div className="mx-auto max-w-[1440px] px-4 pb-8 sm:px-6 lg:px-8"><QualityEvals cases={testCases} /></div></div>}
+        {activeTab === "guide" && <SeniorQaGuide />}
       </main>
 
       {/* SETTINGS MODAL */}
