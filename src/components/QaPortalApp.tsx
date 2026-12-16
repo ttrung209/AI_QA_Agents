@@ -35,6 +35,7 @@ import { PlaywrightCi } from "./PlaywrightCi";
 import { Stage3Playwright } from "./Stage3Playwright";
 import { Stage4Bugs } from "./Stage4Bugs";
 import { ProgressRoadmap } from "./ProgressRoadmap";
+import { readWorkspace, writeWorkspace } from "@/lib/workspacePersistence";
 
 const SETTINGS_STORAGE_KEY = "qa_ai_portal_settings_v1";
 
@@ -81,6 +82,7 @@ export function QaPortalApp() {
   const [bugError, setBugError] = useState<string | null>(null);
 
   const [toast, setToast] = useState<string | null>(null);
+  const hydratedWorkspace = useRef(false);
 
   useEffect(() => {
     try {
@@ -94,6 +96,17 @@ export function QaPortalApp() {
         next.model = saved.geminiModel || "";
       }
       if (Object.hasOwn(providers, next.provider)) setSettings(next);
+      const workspace = readWorkspace();
+      if (workspace) {
+        setStory(workspace.story);
+        setAnalysis(workspace.analysis);
+        setTestCases(workspace.testCases);
+        setTestCasesMeta(workspace.testCasesMeta as typeof testCasesMeta);
+        setPlaywrightSpec(workspace.playwrightSpec);
+        setPlaywrightRun(workspace.playwrightRun);
+        setBugs(workspace.bugs);
+      }
+      hydratedWorkspace.current = true;
     } catch {
       // Keep defaults when browser storage is unavailable.
     }
@@ -102,6 +115,19 @@ export function QaPortalApp() {
       .then((data) => setStatus(data.providers || {}))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!hydratedWorkspace.current) return;
+    writeWorkspace({
+      story,
+      analysis,
+      testCases,
+      testCasesMeta,
+      playwrightSpec,
+      playwrightRun,
+      bugs,
+    });
+  }, [story, analysis, testCases, testCasesMeta, playwrightSpec, playwrightRun, bugs]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
