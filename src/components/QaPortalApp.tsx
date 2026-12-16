@@ -668,7 +668,36 @@ export function QaPortalApp() {
         )}
 
         <div hidden={activeTab !== "playwright"} className="mx-auto max-w-[1440px] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-          <PlaywrightCi />
+          <PlaywrightCi approvedCases={approvedCases} onDraft={(testCase, result, runUrl) => {
+            const id = crypto.randomUUID();
+            const draft: BugTicket = {
+              id,
+              externalKey: `BUG-${id.slice(0, 8)}`,
+              title: `[${result.profile}] ${testCase.title}`,
+              severity: "S3 Medium",
+              priority: testCase.priority,
+              status: "Draft",
+              sourceTestCaseId: testCase.id,
+              environment: `GitHub Actions staging · Chromium · ${result.profile}`,
+              rootCauseHypothesis: "Pending investigation",
+              reproductionSteps: testCase.steps,
+              expectedResult: testCase.expectedResult,
+              actualResult: result.error ?? "",
+              errorSnippet: result.error ?? "",
+              suggestedFixArea: "Review the failed assertion and browser trace.",
+              comments: [{
+                id,
+                author: "QA Engineer",
+                role: "QA Engineer",
+                text: [runUrl, result.traceUrl, result.tracePath].filter(Boolean).join("\n"),
+                timestamp: new Date().toISOString(),
+              }],
+              createdAt: new Date().toISOString(),
+              mode: "evidence",
+            };
+            setBugs((previous) => [draft, ...previous]);
+            setActiveTab("bugs");
+          }} />
         </div>
 
         {activeTab === "playwright" && (

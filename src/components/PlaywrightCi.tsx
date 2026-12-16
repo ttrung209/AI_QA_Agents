@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Download, ExternalLink, Loader2, Play } from "lucide-react";
+import { ciCases, type CiCase, type CiResult } from "@/lib/ci-cases";
+import type { TestCase } from "@/types/qa";
 
 interface RunState {
   id: number;
@@ -16,6 +18,7 @@ interface RunState {
     testConclusion?: string | null;
   }>;
   traces?: Array<{ name: string; url: string }>;
+  results?: CiResult[];
 }
 
 function label(status: string, conclusion?: string | null) {
@@ -25,7 +28,15 @@ function label(status: string, conclusion?: string | null) {
   return (conclusion || "completed").replaceAll("_", " ");
 }
 
-export function PlaywrightCi() {
+export function PlaywrightCi({ approvedCases, onDraft }: {
+  approvedCases: TestCase[];
+  onDraft: (testCase: TestCase, result: CiResult, runUrl: string) => void;
+}) {
+  const [bindings, setBindings] = useState<Partial<Record<CiCase, string>>>({});
+  const [submitted, setSubmitted] = useState<Partial<Record<CiCase, TestCase>>>({});
+  const keys = Object.keys(ciCases) as CiCase[];
+  const selected = keys.filter((key) => approvedCases.some(({ id }) => id === bindings[key]));
+  const duplicate = selected.length === 2 && bindings[selected[0]] === bindings[selected[1]];
   const [token, setToken] = useState("");
   const [run, setRun] = useState<RunState | null>(null);
   const [starting, setStarting] = useState(false);
@@ -66,16 +77,20 @@ export function PlaywrightCi() {
 
   async function startRun(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (starting || (run && !finished)) return;
+    if (starting || (run && !finished) || !selected.length || duplicate) return;
     setStarting(true);
     setError("");
     try {
       const res = await fetch("/api/playwright-ci", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token.trim()}` },
+        headers: { Authorization: `Bearer ${token.trim()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ cases: selected.length === 2 ? "both" : selected[0] }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not start the run.");
+      setSubmitted(Object.fromEntries(selected.map((key) => [
+        key, approvedCases.find(({ id }) => id === bindings[key]),
+      ])));
       setRun({ ...data, status: "queued" });
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not start the run.");
@@ -89,10 +104,24 @@ export function PlaywrightCi() {
       <div>
         <h2 id="ci-heading" className="text-lg font-semibold">Run Playwright on GitHub Actions</h2>
         <p className="mt-1 text-sm text-[#b6bec9]">
-          Run the checked-in QA Agent smoke suite in Chromium at desktop and mobile sizes.
+          Link approved cases to reviewed Playwright tests. GitHub Actions runs them against an isolated staging build.
         </p>
       </div>
       <form onSubmit={startRun} className="flex flex-wrap items-end gap-3">
+        {keys.map((key) => (
+          <label key={key} className="w-full text-sm">
+            {ciCases[key]}
+            <select className="bn-input ml-3 rounded-lg px-2 py-1"
+              value={selected.includes(key) ? bindings[key] : ""}
+              disabled={starting || Boolean(run && !finished)}
+              onChange={(event) => setBindings({ ...bindings, [key]: event.target.value })}>
+              <option value="">Select matching approved case</option>
+              {approvedCases.map(({ id, title }) => <option key={id} value={id}>{id} · {title}</option>)}
+            </select>
+          </label>
+        ))}
+        {!approvedCases.length && <p className="w-full text-sm">Approve a matching test case in the workspace first.</p>}
+        {duplicate && <p className="w-full text-sm">Select a different case for each script.</p>}
         <label className="min-w-0 flex-[1_1_240px] text-sm">
           GitHub access token
           <input type="password" autoComplete="off" spellCheck={false} required value={token}
@@ -100,7 +129,7 @@ export function PlaywrightCi() {
             onChange={(event) => setToken(event.target.value)}
             className="bn-input mt-1.5 block w-full rounded-lg px-3 py-2" />
         </label>
-        <button type="submit" disabled={starting || !token.trim() || Boolean(run && !finished)}
+        <button type="submit" disabled={starting || !token.trim() || !selected.length || duplicate || Boolean(run && !finished)}
           className="bn-btn-primary inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm">
           {starting ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
           {starting ? "Starting…" : "Run Playwright"}
@@ -142,6 +171,22 @@ export function PlaywrightCi() {
                 : label(job.testStatus || job.status)}</span>
             </div>
           ))}
+          {finished && !run.results?.length && <p>No case report was published. Check the workflow jobs.</p>}
+          {run.results?.map((result) => {
+            const testCase = submitted[result.key];
+            if (!testCase) return null;
+            return (
+              <div key={`${result.key}-${result.profile}`} className="space-y-2 rounded-lg bg-white/5 p-3 text-sm">
+                <strong>{testCase.id} · {testCase.title} · {result.profile} · {result.status}</strong>
+                {result.error && <pre className="whitespace-pre-wrap break-words">{result.error}</pre>}
+                {result.traceUrl && <p><a href={result.traceUrl} className="underline" target="_blank" rel="noreferrer">Download trace bundle</a> · <code>{result.tracePath}</code></p>}
+                {result.status === "failed" && result.error && (
+                  <button type="button" className="bn-btn-primary rounded px-3 py-1"
+                    onClick={() => onDraft(testCase, result, run.url)}>Draft bug from failure</button>
+                )}
+              </div>
+            );
+          })}
           {run.traces?.map((trace) => (
             <a key={trace.url} href={trace.url} target="_blank" rel="noreferrer"
               className="mr-4 inline-flex items-center gap-2 text-sm text-[#ffcb36] underline">

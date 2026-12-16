@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("preserves a manually entered requirement across the workspace", async ({ page }) => {
+test("@requirement preserves a manually entered requirement across the workspace", async ({ page }) => {
   const requirement = "A signed-in user can change their display name.\nKeep the new name after reload.";
 
   await page.goto("/");
@@ -16,7 +16,7 @@ test("preserves a manually entered requirement across the workspace", async ({ p
   await expect(input).toHaveValue(requirement);
 });
 
-test("supports switching AI providers without carrying the previous key", async ({ page }) => {
+test("@provider supports switching AI providers without carrying the previous key", async ({ page }) => {
   await page.goto("/");
   const settings = page.getByRole("button", { name: "Portal settings" });
   await settings.click();

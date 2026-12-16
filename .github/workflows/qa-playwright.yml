@@ -2,6 +2,12 @@ name: QA Agent Playwright
 
 on:
   workflow_dispatch:
+    inputs:
+      cases:
+        description: Reviewed test keys (requirement, provider, or both)
+        type: choice
+        options: [requirement, provider, both]
+        default: both
 
 permissions:
   contents: read
@@ -16,7 +22,7 @@ jobs:
       matrix:
         profile: [desktop, mobile]
     env:
-      PLAYWRIGHT_BASE_URL: https://qaagent.minhstudy.com
+      PLAYWRIGHT_BASE_URL: http://127.0.0.1:3001
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -27,8 +33,26 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - run: npm run build
       - name: Run browser tests
-        run: npx playwright test --project="${{ matrix.profile }}"
+        env:
+          SELECTED_CASES: ${{ inputs.cases }}
+          PLAYWRIGHT_CI_STAGING: '1'
+        run: |
+          case "$SELECTED_CASES" in
+            requirement) pattern='^@requirement ' ;;
+            provider) pattern='^@provider ' ;;
+            both) pattern='^@(requirement|provider) ' ;;
+            *) exit 2 ;;
+          esac
+          npx playwright test --project="${{ matrix.profile }}" --grep "$pattern" --reporter=line,./e2e/ci-reporter.ts
+      - name: Upload case report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: cases-${{ matrix.profile }}-${{ github.run_attempt }}
+          path: test-results/cases.json
+          retention-days: 7
       - name: Upload Playwright trace bundle
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

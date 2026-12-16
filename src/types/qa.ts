@@ -116,6 +116,7 @@ export interface PlaywrightRunResult {
 }
 
 export type BugStatus =
+  | "Draft"
   | "Filed"
   | "In Progress"
   | "Resolved by Dev"
@@ -150,7 +151,7 @@ export interface BugTicket {
   verificationSummary?: string;
   comments: BugComment[];
   createdAt: string;
-  mode: AgentMode;
+  mode: AgentMode | "evidence";
 }
 
 export type ActiveTab = "overview" | "workspace" | "playwright" | "bugs";

@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { strFromU8, unzipSync } from "fflate";
+import type { CiResult } from "@/lib/ci-cases";
 
 const repository = "ttrung209/AI_QA_Agents";
 const workflow = "qa-playwright.yml";
@@ -19,7 +21,7 @@ function githubRequest(path: string, authorization: string, init?: RequestInit) 
       "X-GitHub-Api-Version": "2026-03-10",
     },
     cache: "no-store",
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(10_000),
   });
 }
@@ -42,9 +44,13 @@ export async function POST(request: Request) {
   if (!authorization) return response({ error: "Enter a GitHub access token." }, 401);
 
   try {
+    const { cases = "both" } = request.body ? await request.json() : {};
+    if (!["requirement", "provider", "both"].includes(cases)) {
+      return response({ error: "Select a reviewed Playwright test." }, 400);
+    }
     const dispatch = await githubRequest(`/workflows/${workflow}/dispatches`, authorization, {
       method: "POST",
-      body: JSON.stringify({ ref: "main" }),
+      body: JSON.stringify({ ref: "main", inputs: { cases } }),
     });
     if (!dispatch.ok) return githubError(dispatch.status, "GitHub could not start the workflow.");
     const { workflow_run_id: id } = await dispatch.json();
@@ -68,6 +74,20 @@ interface GitHubArtifact {
   id: number;
   name: string;
   expired: boolean;
+}
+
+async function readCaseReport(artifact: GitHubArtifact, authorization: string): Promise<CiResult[]> {
+  const download = await githubRequest(`/artifacts/${artifact.id}/zip`, authorization);
+  const location = download.headers.get("location");
+  if (download.status !== 302 || !location || new URL(location).protocol !== "https:") {
+    throw new Error("Could not download case report.");
+  }
+  const archive = await fetch(location, { redirect: "error", signal: AbortSignal.timeout(10_000) });
+  if (!archive.ok) throw new Error("Could not read case report archive.");
+  const files = unzipSync(new Uint8Array(await archive.arrayBuffer()), {
+    filter: (file) => file.name === "cases.json" && file.originalSize <= 65536,
+  });
+  return JSON.parse(strFromU8(files["cases.json"]));
 }
 
 export async function GET(request: Request) {
@@ -99,11 +119,25 @@ export async function GET(request: Request) {
     const artifacts = artifactsResponse
       ? ((await artifactsResponse.json()) as { artifacts: GitHubArtifact[] }).artifacts
       : [];
+    const results = (await Promise.all(artifacts
+      .filter(({ name, expired }) => !expired && ["desktop", "mobile"].some(
+        (profile) => name === `cases-${profile}-${run.run_attempt}`,
+      ))
+      .map((artifact) => readCaseReport(artifact, authorization)))).flat()
+      .map((result) => {
+        const trace = artifacts.find(({ name, expired }) =>
+          !expired && name === `playwright-${result.profile}-${run.run_attempt}`);
+        return {
+          ...result,
+          traceUrl: trace && result.tracePath ? `${webRoot}/${id}/artifacts/${trace.id}` : undefined,
+        };
+      });
     return response({
       id: run.id,
       url: `${webRoot}/${id}`,
       status: run.status,
       conclusion: run.conclusion,
+      results,
       jobs: jobs.map(({ name, status, conclusion, steps }) => {
         const testStep = steps?.find((step) => step.name === "Run browser tests");
         return { name, status, conclusion, testStatus: testStep?.status, testConclusion: testStep?.conclusion };
