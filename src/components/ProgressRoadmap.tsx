@@ -3,30 +3,33 @@
 import { ArrowRight, CheckCircle2, Circle, ExternalLink } from "lucide-react";
 
 const completed = [
+  "Phase 1: versioned browser persistence for the workspace",
   "Requirement → clarification → test case → QA approval",
-  "Real Playwright execution through GitHub Actions",
+  "Phase 2: generated approved Playwright specs executed by GitHub Actions",
   "Parallel desktop and mobile jobs against staging",
-  "Per-case reports, CI links and trace artifacts",
-  "Bug drafts created from assertion, expected-result and trace evidence",
+  "Per-case reports, CI links and profile-specific trace artifacts",
+  "Bug drafts created from real assertion, expected-result and trace evidence",
+  "Phase 3: baseline quality eval API and Roadmap eval UI",
+  "Security signal detection for prompt injection, secrets and risky side effects",
 ];
 
 const capabilities = [
   ["QA foundations", "Partial", "Requirement review, approvals and bug drafts exist. Risk matrix, test strategy and quality metrics remain to be added."],
   ["Automation and CI/CD", "Implemented", "Real Playwright runs on GitHub Actions with desktop/mobile jobs, case reports and trace artifacts."],
   ["AI content generation", "Implemented", "Requirement analysis, test-case generation and Playwright spec generation are available."],
-  ["Evals", "Not started", "Add a 30–50 requirement golden dataset, rubric, baseline and regression score."],
+  ["Evals", "Baseline implemented", "The live baseline checks missing steps/results, duplicates and security signals. Golden dataset, rubric and model regression remain."],
   ["Agent QA", "Not started", "Evaluate tool selection, arguments, retries, side effects, escalation and traces."],
   ["MCP and tool calling", "Not started", "Add tool schemas, authentication, least privilege, timeout, idempotency and sandboxing."],
   ["AI security", "Not started", "Test prompt injection, PII leakage, excessive agency, secrets and audit logs."],
-  ["Persistence", "Partial", "Store projects, requirement versions, approvals, runs, results, traces, bugs and retests in a database."],
+  ["Persistence", "Partial", "The workspace survives reload in browser storage. A shared database for projects, runs, traces, bugs and retests remains."],
 ];
 
 const nextSteps = [
-  ["Generated spec execution", "Run the reviewed Playwright spec generated from the approved case in CI. The current MVP runs two checked-in scenarios."],
-  ["Dynamic traceability", "Replace the hard-coded two-case mapping with project ID, test-case ID, spec filename and test tag relationships."],
+  ["Dynamic generated-spec execution", "The portal now stores the generated approved spec and case map in the repository, then GitHub Actions runs that spec on desktop and mobile."],
+  ["Dynamic traceability", "The generated run returns the real approved case ID and a profile-specific trace. Next, make the artifact lifecycle branch-safe and database-backed."],
   ["Platform persistence", "Store the full chain from requirement version to approval, CI run, case result, trace and bug draft."],
-  ["Evals and scorecards", "Create a golden dataset and measure coverage, edit rate, false positives, latency, cost and regression quality."],
-  ["Agent QA and security", "Test tool calls, permissions, prompt injection, PII, excessive agency and human approval for side effects."],
+  ["Evals and scorecards", "The baseline eval is live. Next, add a golden dataset, rubric, model comparison, coverage, edit rate, latency and cost metrics."],
+  ["Agent QA and security", "Security signal detection is live. Next, add trace grading, tool-call tests, PII red-team cases, permissions and human approval gates."],
 ];
 
 const checklist = [
@@ -42,7 +45,9 @@ export function ProgressRoadmap() {
       <div className="mt-6 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-[#0b0e11] p-4"><div className="text-2xl font-bold text-[#0ECB81]">75–85%</div><div className="text-xs text-[#848E9C]">0–30 day foundation</div></div><div className="rounded-xl bg-[#0b0e11] p-4"><div className="text-2xl font-bold text-[#ffcb36]">35–45%</div><div className="text-xs text-[#848E9C]">31–90 day PoC</div></div><div className="rounded-xl bg-[#0b0e11] p-4"><div className="text-2xl font-bold text-[#848E9C]">Next</div><div className="text-xs text-[#848E9C]">Evals, persistence, security</div></div></div>
     </section>
 
-    <section className="bn-card p-6"><h2 className="text-lg font-semibold text-[#EAECEF]">What we have delivered</h2><div className="mt-4 grid gap-3 md:grid-cols-2">{completed.map((item) => <div key={item} className="flex gap-3 rounded-lg bg-[#0b0e11] p-3 text-sm text-[#cbd2da]"><CheckCircle2 className="mt-0.5 shrink-0 text-[#0ECB81]" size={17} />{item}</div>)}</div><div className="mt-5 rounded-lg border border-[#0ECB81]/20 bg-[#0ECB81]/5 p-4 text-sm text-[#cbd2da]"><strong className="text-[#0ECB81]">Current MVP flow</strong><div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#EAECEF]">{["Requirement", "Approved case", "GitHub Actions", "Result + trace", "Bug draft"].map((item, i) => <span key={item} className="flex items-center gap-2">{item}{i < 4 && <ArrowRight size={13} className="text-[#848E9C]" />}</span>)}</div></div><div className="mt-4 rounded-lg border border-[#ffcb36]/20 bg-[#ffcb36]/5 p-4 text-sm leading-6 text-[#cbd2da]"><strong className="text-[#ffcb36]">Current limitation.</strong> The portal can generate a Playwright spec, but CI currently executes two reviewed tests checked into the repository. The generated spec is not yet automatically sent to the runner.</div></section>
+    <section className="bn-card p-6"><h2 className="text-lg font-semibold text-[#EAECEF]">What we have delivered</h2><div className="mt-4 grid gap-3 md:grid-cols-2">{completed.map((item) => <div key={item} className="flex gap-3 rounded-lg bg-[#0b0e11] p-3 text-sm text-[#cbd2da]"><CheckCircle2 className="mt-0.5 shrink-0 text-[#0ECB81]" size={17} />{item}</div>)}</div><div className="mt-5 rounded-lg border border-[#0ECB81]/20 bg-[#0ECB81]/5 p-4 text-sm text-[#cbd2da]"><strong className="text-[#0ECB81]">Current platform flow</strong><div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-[#EAECEF]">{["Requirement", "Approved case", "Generated spec", "GitHub Actions", "Result + trace", "Bug draft"].map((item, i) => <span key={item} className="flex items-center gap-2">{item}{i < 5 && <ArrowRight size={13} className="text-[#848E9C]" />}</span>)}</div></div><div className="mt-4 rounded-lg border border-[#0ECB81]/20 bg-[#0ECB81]/5 p-4 text-sm leading-6 text-[#cbd2da]"><strong className="text-[#0ECB81]">Verified evidence.</strong> Generated case <code>TC-PHASE2</code> passed on desktop and mobile in GitHub Actions, with a separate trace artifact for each profile. The live eval endpoint also flagged a prompt-injection and side-effect signal in a sample case.</div></section>
+
+    <section className="bn-card p-6"><h2 className="text-lg font-semibold text-[#EAECEF]">Implementation details</h2><div className="mt-4 grid gap-4 md:grid-cols-3">{[["Phase 1", "Workspace persistence", "Versioned browser storage restores the requirement, analysis, test cases, generated spec, CI run and bug drafts after reload."], ["Phase 2", "Remote execution", "The portal writes the approved generated spec and case map through GitHub Contents API. Actions checks them out, runs desktop/mobile Playwright and publishes reports plus traces."], ["Phase 3", "Quality baseline", "The eval API checks executable structure, expected results, duplicates and basic security terms. The Roadmap page exposes Run eval for the current workspace cases."]].map(([phase, title, detail]) => <div key={phase} className="rounded-lg border border-white/10 p-4"><div className="text-xs font-semibold uppercase tracking-wide text-[#ffcb36]">{phase}</div><h3 className="mt-2 font-semibold text-[#EAECEF]">{title}</h3><p className="mt-2 text-sm leading-6 text-[#9ba5b1]">{detail}</p></div>)}</div></section>
 
     <section className="bn-card p-6"><h2 className="text-lg font-semibold text-[#EAECEF]">Capability map</h2><div className="mt-4 overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead><tr className="border-b border-white/10 text-xs uppercase tracking-wide text-[#848E9C]"><th className="p-3">Capability</th><th className="p-3">Status</th><th className="p-3">Evidence or next action</th></tr></thead><tbody>{capabilities.map(([name, status, detail]) => <tr key={name} className="border-b border-white/5 align-top"><td className="p-3 font-medium text-[#EAECEF]">{name}</td><td className={`p-3 font-semibold ${status === "Implemented" ? "text-[#0ECB81]" : status === "Partial" ? "text-[#ffcb36]" : "text-[#848E9C]"}`}>{status}</td><td className="p-3 text-[#9ba5b1]">{detail}</td></tr>)}</tbody></table></div></section>
 
