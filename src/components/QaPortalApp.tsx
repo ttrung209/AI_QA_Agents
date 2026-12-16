@@ -34,6 +34,7 @@ import { Stage2TestCases } from "./Stage2TestCases";
 import { PlaywrightCi } from "./PlaywrightCi";
 import { Stage3Playwright } from "./Stage3Playwright";
 import { Stage4Bugs } from "./Stage4Bugs";
+import { ProgressRoadmap } from "./ProgressRoadmap";
 
 const SETTINGS_STORAGE_KEY = "qa_ai_portal_settings_v1";
 
@@ -748,6 +749,7 @@ export function QaPortalApp() {
             />
           </div>
         )}
+        {activeTab === "roadmap" && <ProgressRoadmap />}
       </main>
 
       {/* SETTINGS MODAL */}
