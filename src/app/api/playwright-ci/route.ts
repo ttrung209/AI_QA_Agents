@@ -4,6 +4,7 @@ import type { CiResult } from "@/lib/ci-cases";
 
 const repository = "ttrung209/AI_QA_Agents";
 const workflow = "qa-playwright.yml";
+const workflowRef = process.env.QA_PLAYWRIGHT_REF || "main";
 const apiRoot = `https://api.github.com/repos/${repository}/actions`;
 const webRoot = `https://github.com/${repository}/actions/runs`;
 
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
     }
     const dispatch = await githubRequest(`/workflows/${workflow}/dispatches`, authorization, {
       method: "POST",
-      body: JSON.stringify({ ref: "main", inputs: { cases } }),
+      body: JSON.stringify({ ref: workflowRef, inputs: { cases } }),
     });
     if (!dispatch.ok) return githubError(dispatch.status, "GitHub could not start the workflow.");
     const { workflow_run_id: id } = await dispatch.json();
@@ -102,7 +103,7 @@ export async function GET(request: Request) {
     const runResponse = await githubRequest(path, authorization);
     if (!runResponse.ok) return githubError(runResponse.status, "Could not read the workflow status.");
     const run = await runResponse.json();
-    if (run.path?.split("@")[0] !== `.github/workflows/${workflow}` || run.head_branch !== "main") {
+    if (run.path?.split("@")[0] !== `.github/workflows/${workflow}` || run.head_branch !== workflowRef) {
       return response({ error: "This run does not belong to the QA Agent test suite." }, 404);
     }
 
