@@ -56,11 +56,11 @@ jobs:
       - name: Run browser tests
         env:
           SELECTED_CASES: ${{ inputs.cases }}
-          CASE_MAP: ${{ inputs.case_map_b64 }}
           PLAYWRIGHT_BASE_URL: ${{ inputs.base_url }}
           PLAYWRIGHT_CI_STAGING: '1'
         run: |
-          if [ -n "${{ inputs.spec_b64 }}" ]; then
+          if [ -f generated/approved.spec.ts ]; then
+            export CASE_MAP="$(base64 < generated/cases.json | tr -d '\n')"
             npx playwright test generated/approved.spec.ts --project="${{ matrix.profile }}" --reporter=line,./e2e/ci-reporter.ts
             exit $?
           fi

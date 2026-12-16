@@ -8,6 +8,7 @@ const workflowRef = process.env.QA_PLAYWRIGHT_REF || "main";
 const apiRoot = `https://api.github.com/repos/${repository}/actions`;
 const webRoot = `https://github.com/${repository}/actions/runs`;
 const MAX_SPEC_BYTES = 60_000;
+const repositoryApi = `https://api.github.com/repos/${repository}`;
 
 function response(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -15,6 +16,21 @@ function response(data: unknown, status = 200) {
 
 function githubRequest(path: string, authorization: string, init?: RequestInit) {
   return fetch(apiRoot + path, {
+    ...init,
+    headers: {
+      Authorization: authorization,
+      Accept: "application/vnd.github+json",
+      "Content-Type": "application/json",
+      "X-GitHub-Api-Version": "2026-03-10",
+    },
+    cache: "no-store",
+    redirect: "manual",
+    signal: AbortSignal.timeout(10_000),
+  });
+}
+
+function repositoryRequest(path: string, authorization: string, init?: RequestInit) {
+  return fetch(repositoryApi + path, {
     ...init,
     headers: {
       Authorization: authorization,
@@ -60,6 +76,34 @@ export async function POST(request: Request) {
       return response({ error: "The approved Playwright spec is missing, invalid or too large." }, 400);
     }
     const encoded = (value: string) => Buffer.from(value, "utf8").toString("base64");
+    if (specCode && caseMap) {
+      const filePath = "/contents/generated/approved.spec.ts";
+      const existing = await repositoryRequest(filePath + "?ref=" + workflowRef, authorization);
+      const existingBody = existing.ok ? await existing.json() as { sha?: string } : {};
+      const write = await repositoryRequest(filePath, authorization, {
+        method: "PUT",
+        body: JSON.stringify({
+          message: "qa: update approved generated Playwright spec",
+          content: encoded(specCode),
+          branch: workflowRef,
+          ...(existingBody.sha ? { sha: existingBody.sha } : {}),
+        }),
+      });
+      if (!write.ok) return githubError(write.status, "Could not store the approved generated Playwright spec.");
+      const mapPath = "/contents/generated/cases.json";
+      const existingMap = await repositoryRequest(mapPath + "?ref=" + workflowRef, authorization);
+      const existingMapBody = existingMap.ok ? await existingMap.json() as { sha?: string } : {};
+      const writeMap = await repositoryRequest(mapPath, authorization, {
+        method: "PUT",
+        body: JSON.stringify({
+          message: "qa: update generated case mapping",
+          content: encoded(JSON.stringify(caseMap)),
+          branch: workflowRef,
+          ...(existingMapBody.sha ? { sha: existingMapBody.sha } : {}),
+        }),
+      });
+      if (!writeMap.ok) return githubError(writeMap.status, "Could not store the generated case mapping.");
+    }
     const dispatch = await githubRequest(`/workflows/${workflow}/dispatches`, authorization, {
       method: "POST",
       body: JSON.stringify({ ref: workflowRef, inputs: {
