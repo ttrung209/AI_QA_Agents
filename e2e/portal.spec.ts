@@ -13,6 +13,7 @@ test("@requirement preserves a manually entered requirement across the workspace
   await expect(page.getByText("Acceptance Criteria (0)")).toBeVisible();
 
   await page.getByRole("button", { name: "Home", exact: true }).click();
+  expect(await input.inputValue()).toBe("Controlled staging verification: mismatched requirement");
   await expect(input).toHaveValue(requirement);
 });
 
