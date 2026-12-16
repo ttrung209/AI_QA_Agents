@@ -12,6 +12,7 @@ const phases = [
     "Generated Playwright spec execution is working in GitHub Actions",
     "Case IDs are returned with profile-specific traces",
     "Baseline test-case quality and security evals are available",
+    "Advanced quality gate checks trace/tool alignment, risky side effects and approval readiness",
     "Replace repository-backed generated specs with branch-safe run artifacts",
     "Add a 30–50 requirement golden dataset and rubric",
   ]],
