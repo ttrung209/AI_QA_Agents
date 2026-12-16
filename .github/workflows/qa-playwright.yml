@@ -38,9 +38,9 @@ jobs:
           PLAYWRIGHT_CI_STAGING: '1'
         run: |
           case "$SELECTED_CASES" in
-            requirement) pattern='^@requirement ' ;;
-            provider) pattern='^@provider ' ;;
-            both) pattern='^@(requirement|provider) ' ;;
+            requirement) pattern='@requirement ' ;;
+            provider) pattern='@provider ' ;;
+            both) pattern='@(requirement|provider) ' ;;
             *) exit 2 ;;
           esac
           npx playwright test --project="${{ matrix.profile }}" --grep "$pattern" --reporter=line,./e2e/ci-reporter.ts
