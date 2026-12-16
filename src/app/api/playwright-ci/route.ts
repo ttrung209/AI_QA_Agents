@@ -77,7 +77,7 @@ export async function POST(request: Request) {
     }
     const encoded = (value: string) => Buffer.from(value, "utf8").toString("base64");
     if (specCode && caseMap) {
-      const filePath = "/contents/generated/approved.spec.ts";
+      const filePath = "/contents/e2e/generated/approved.spec.ts";
       const existing = await repositoryRequest(filePath + "?ref=" + workflowRef, authorization);
       const existingBody = existing.ok ? await existing.json() as { sha?: string } : {};
       const write = await repositoryRequest(filePath, authorization, {
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
         }),
       });
       if (!write.ok) return githubError(write.status, "Could not store the approved generated Playwright spec.");
-      const mapPath = "/contents/generated/cases.json";
+      const mapPath = "/contents/e2e/generated/cases.json";
       const existingMap = await repositoryRequest(mapPath + "?ref=" + workflowRef, authorization);
       const existingMapBody = existingMap.ok ? await existingMap.json() as { sha?: string } : {};
       const writeMap = await repositoryRequest(mapPath, authorization, {
