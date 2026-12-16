@@ -61,7 +61,7 @@ jobs:
         run: |
           if [ -f e2e/generated/approved.spec.ts ]; then
             export CASE_MAP="$(base64 < e2e/generated/cases.json | tr -d '\n')"
-            npx playwright test e2e/generated/approved.spec.ts --project="${{ matrix.profile }}" --reporter=line,./e2e/ci-reporter.ts
+            npx playwright test generated/approved.spec.ts --project="${{ matrix.profile }}" --reporter=line,./e2e/ci-reporter.ts
             exit $?
           fi
           case "$SELECTED_CASES" in
