@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Learn how QA.AI works, where AI helps, and how to run and inspect Demo Commerce.">
+  <title>Product Guide · QA.AI</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1b1931;
+      --muted: #545369;
+      --accent: #5530aa;
+      --line: #ded9ea;
+      --surface: #fff;
+      --wash: #f8f6fc;
+      --tint: #eee8fa;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-padding-top: 1rem; }
+    body { margin: 0; background: var(--wash); color: var(--ink); line-height: 1.65; }
+    a { color: var(--accent); text-underline-offset: .18em; }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+    h1, h2, h3, p { margin: 0; }
+    h1, h2, h3 { line-height: 1.22; }
+    h1 { font-size: clamp(2.25rem, 5.5vw, 4.2rem); letter-spacing: -.045em; max-width: 20ch; }
+    h2 { font-size: clamp(1.55rem, 3vw, 2rem); letter-spacing: -.028em; }
+    h3 { font-size: 1.04rem; }
+    .shell { max-width: 1120px; padding-inline: clamp(1rem, 4vw, 2.5rem); margin: auto; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-block: 1rem; }
+    .brand { font-weight: 850; font-size: 1.25rem; letter-spacing: -.04em; }
+    .brand span, .eyebrow { color: var(--accent); }
+    .back { font-size: .9rem; font-weight: 650; }
+    .hero { padding: clamp(1.5rem, 5vw, 4rem); border: 1px solid var(--line); border-radius: 1.5rem; background: linear-gradient(135deg, #f3edff, #fff 73%); }
+    .eyebrow { font-size: .8rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; margin-bottom: .7rem; }
+    .hero p:last-child { color: var(--muted); max-width: 62ch; margin-top: 1rem; }
+    .contents { display: flex; flex-wrap: wrap; gap: .4rem 1.15rem; margin-block: 1.15rem 2rem; }
+    .contents a { font-size: .91rem; font-weight: 650; }
+    section { margin-bottom: 1.2rem; padding: clamp(1.15rem, 3.5vw, 2rem); border: 1px solid var(--line); background: var(--surface); border-radius: 1rem; }
+    section > p { margin-top: .75rem; color: var(--muted); }
+    .flow { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: .55rem; align-items: center; margin-block: 1rem; }
+    .node { align-self: stretch; background: var(--tint); padding: .95rem; border-radius: .8rem; }
+    .node p, .info p { margin-top: .4rem; color: var(--muted); font-size: .93rem; }
+    .workflow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.2rem; padding: 0; margin: 1rem 0 0; list-style: none; }
+    .workflow li { position: relative; margin: 0; }
+    .workflow li:not(:last-child)::after {
+      content: "";
+      position: absolute;
+      top: calc(50% - .23rem);
+      right: -.79rem;
+      width: .46rem;
+      height: .46rem;
+      border-top: 2px solid var(--accent);
+      border-right: 2px solid var(--accent);
+      transform: rotate(45deg);
+    }
+    .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; margin-top: 1rem; }
+    .gallery figure { margin: 0; min-width: 0; border: 1px solid var(--line); border-radius: .8rem; overflow: hidden; }
+    .gallery figure:last-child { grid-column: 1 / -1; }
+    .gallery a { display: block; background: #191927; }
+    .gallery a:focus-visible { outline-offset: -4px; }
+    .gallery img { display: block; width: 100%; height: auto; }
+    .gallery figcaption { padding: .7rem .85rem; color: var(--muted); font-size: .9rem; }
+    .gallery figcaption strong { color: var(--ink); }
+    .arrow { color: var(--accent); font-weight: 800; text-align: center; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin-top: 1rem; }
+    .info { border: 1px solid var(--line); border-radius: .75rem; padding: .95rem; }
+    .table { margin: .8rem 0 0; }
+    .table div { display: grid; grid-template-columns: minmax(10rem, 1fr) 2fr; gap: .45rem 1rem; padding-block: .55rem; border-bottom: 1px solid var(--line); }
+    .table div:last-child { border-bottom: 0; }
+    dt { font-weight: 700; }
+    dd { margin: 0; color: var(--muted); }
+    ol { padding-left: 1.35rem; margin-bottom: .4rem; }
+    li + li { margin-top: .45rem; }
+    .note { border-left: 3px solid #8767c7; padding-left: .8rem; margin-top: 1rem; }
+    footer { padding-block: .25rem 2rem; color: var(--muted); font-size: .88rem; }
+    @media (max-width: 820px) {
+      .workflow { grid-template-columns: 1fr; }
+      .workflow li:not(:last-child)::after { top: auto; right: calc(50% - .23rem); bottom: -.77rem; transform: rotate(135deg); }
+    }
+    @media (max-width: 670px) {
+      .flow, .gallery, .grid, .table div { grid-template-columns: 1fr; }
+      .workflow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.2rem; padding: 0; margin: 1rem 0 0; list-style: none; }
+    .workflow li { position: relative; margin: 0; }
+    .workflow li:not(:last-child)::after {
+      content: "";
+      position: absolute;
+      top: calc(50% - .23rem);
+      right: -.79rem;
+      width: .46rem;
+      height: .46rem;
+      border-top: 2px solid var(--accent);
+      border-right: 2px solid var(--accent);
+      transform: rotate(45deg);
+    }
+    .gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .9rem; margin-top: 1rem; }
+    .gallery figure { margin: 0; min-width: 0; border: 1px solid var(--line); border-radius: .8rem; overflow: hidden; }
+    .gallery figure:last-child { grid-column: 1 / -1; }
+    .gallery a { display: block; background: #191927; }
+    .gallery a:focus-visible { outline-offset: -4px; }
+    .gallery img { display: block; width: 100%; height: auto; }
+    .gallery figcaption { padding: .7rem .85rem; color: var(--muted); font-size: .9rem; }
+    .gallery figcaption strong { color: var(--ink); }
+    .arrow { line-height: 1; transform: rotate(90deg); }
+      .table div { gap: .15rem; }
+    }
+    @media print {
+      body { background: white; }
+      .contents, .top .back { display: none; }
+      section, .hero, .gallery figure { break-inside: avoid; }
+      section#demo { break-inside: auto; }
+      .hero { margin-bottom: 1rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top shell">
+    <span class="brand">QA<span>.AI</span></span>
+    <a class="back" href="https://qaagent.minhstudy.com/commercial">Open QA Workspace</a>
+  </header>
+  <main class="shell">
+    <div class="hero">
+      <p class="eyebrow">Product guide</p>
+      <h1>From requirements to test evidence</h1>
+      <p>QA.AI helps teams turn requirements into reviewed test cases, run API and browser checks, investigate failures, and share reports by project.</p>
+    </div>
+    <nav class="contents" aria-label="Contents">
+      <a href="#workflow">Workflow</a>
+      <a href="#architecture">Architecture</a>
+      <a href="#ai">Role of AI</a>
+      <a href="#technology">Technology</a>
+      <a href="#benefits">Benefits</a>
+      <a href="#demo">Try Demo Commerce</a>
+    </nav>
+
+    <section id="workflow">
+      <h2>From requirement to report</h2>
+      <ol class="workflow" aria-label="Five stages from requirement to report">
+        <li class="node"><h3>Requirement</h3><p>Enter a user story or acceptance criteria.</p></li>
+        <li class="node"><h3>AI draft</h3><p>Generate suggested test steps and assertions.</p></li>
+        <li class="node"><h3>QA review</h3><p>Check coverage, refine assertions, and approve the cases.</p></li>
+        <li class="node"><h3>Playwright</h3><p>The worker runs approved browser checks in Chromium. It also runs API checks in the same suite.</p></li>
+        <li class="node"><h3>Report</h3><p>Review measured results, inspect available traces, and export a PDF.</p></li>
+      </ol>
+    </section>
+
+    <section id="architecture">
+      <h2>Architecture</h2>
+      <p>Start a run from the workspace or set a schedule. The web app queues the request, and the worker picks it up and records the results for the workspace to display.</p>
+      <div class="flow">
+        <div class="node"><h3>Workspace and API</h3><p>Enter requirements, manage projects, approve suites, schedule runs, and review results.</p></div>
+        <span class="arrow" aria-hidden="true">→</span>
+        <div class="node"><h3>SQLite and persistent storage</h3><p>Store configuration, queued jobs, run history, and reports. Demo traces are saved by run.</p></div>
+        <span class="arrow" aria-hidden="true">↔</span>
+        <div class="node"><h3>Test worker</h3><p>Read schedules and queued jobs, run API or Chromium checks, and record run status and assertions.</p></div>
+      </div>
+      <p>Caddy serves HTTPS. Docker Compose runs the web app and worker as separate services on a VPS with a shared persistent volume. Scheduled runs continue after you close the browser.</p>
+    </section>
+
+    <section id="ai">
+      <h2>Where AI helps</h2>
+      <div class="grid">
+        <div class="info"><h3>Draft test cases</h3><p>AI can suggest structured steps and assertions from requirements or a specification. A QA reviewer checks and approves the cases before execution.</p></div>
+        <div class="info"><h3>Summarize reports</h3><p>When enabled and connected to a provider, AI can highlight findings from recorded metrics for the executive summary.</p></div>
+      </div>
+      <p>Supported providers include Gemini, OpenAI, OpenRouter, and custom OpenAI-compatible endpoints. The worker determines pass or fail from HTTP responses and browser assertions.</p>
+    </section>
+
+    <section id="technology">
+      <h2>Technology</h2>
+      <dl class="table">
+        <div><dt>Next.js · React · TypeScript</dt><dd>Workspace, test suite forms, and project-scoped APIs.</dd></div>
+        <div><dt>Node.js · SQLite WAL</dt><dd>Background processing and durable state on a shared volume.</dd></div>
+        <div><dt>Playwright · Chromium</dt><dd>Web checks with desktop and mobile profiles. Demo Commerce traces let you replay browser actions.</dd></div>
+        <div><dt>OpenAPI · Zod · PDFKit</dt><dd>Specification import, structured input validation, and PDF reports.</dd></div>
+        <div><dt>Docker Compose · Caddy</dt><dd>Containerized services and HTTPS on the VPS.</dd></div>
+      </dl>
+    </section>
+
+    <section id="benefits">
+      <h2>Benefits for QA teams</h2>
+      <div class="grid">
+        <div class="info"><h3>Start with a user story</h3><p>Enter a requirement, review the draft, and refine assertions in the same workspace.</p></div>
+        <div class="info"><h3>Run repeatable regressions</h3><p>Run the same suite on demand or on a schedule. Compare results in the saved execution history.</p></div>
+        <div class="info"><h3>Investigate failures with evidence</h3><p>Inspect API responses, failed assertions, and timings. In the demo, download screenshots and traces to replay failures in Chromium.</p></div>
+        <div class="info"><h3>Share results by project</h3><p>Admins review defects and publish reports. Invited customers see the results, approved defects, and published reports they have access to.</p></div>
+      </div>
+      <p class="note"><strong>MVP scope.</strong> The web app, database, and worker share one VPS. Customer environments require approval before tests can run. Screenshots and traces for real customer environments are disabled pending a customer-specific data handling policy.</p>
+    </section>
+
+    <section id="demo">
+      <h2>Try Demo Commerce</h2>
+      <ol>
+        <li>In <strong>Dashboard</strong>, select <strong>Open Demo Commerce</strong>.</li>
+        <li>Go to <strong>Web Automation</strong>, select <strong>Isolated demo staging</strong> and the <strong>Commerce regression</strong> suite, set the browser profile to <strong>both</strong>, and select <strong>Run suite</strong>.</li>
+        <li>Go to <strong>Test Results → Execution history</strong> and open the latest run. Expand a Chromium case and select <strong>Download trace</strong> when available. Open the ZIP in <a href="https://trace.playwright.dev/">Playwright Trace Viewer</a>.</li>
+        <li>Open <strong>Schedules</strong> to review scheduled runs and <strong>Reports</strong> to see generated reports.</li>
+      </ol>
+      <p>The full suite runs 16 API checks and 20 Chromium checks. With the seeded inventory bug enabled, expect <strong>33 passes and 3 failures</strong>.</p>
+      <div class="gallery" aria-label="Demo Commerce screenshots">
+        <figure>
+          <a href="qa-guide/demo-results.png" aria-label="Open the full-size Demo Commerce results screenshot">
+            <img src="qa-guide/demo-results.png" width="542" height="270" alt="Demo Commerce dashboard showing API and browser pass and fail totals" loading="lazy" decoding="async">
+          </a>
+          <figcaption><strong>Results at a glance.</strong> The dashboard breaks down API and browser outcomes for the selected period.</figcaption>
+        </figure>
+        <figure>
+          <a href="qa-guide/demo-trace.png" aria-label="Open the full-size Playwright test details screenshot">
+            <img src="qa-guide/demo-trace.png" width="622" height="171" alt="Expanded desktop Chromium inventory failure with a Download trace link" loading="lazy" decoding="async">
+          </a>
+          <figcaption><strong>Investigate a failed check.</strong> Expand a browser result to see the assertion and download its trace.</figcaption>
+        </figure>
+        <figure>
+          <a href="qa-guide/demo-report.png" aria-label="Open the full-size Demo Commerce report preview screenshot">
+            <img src="qa-guide/demo-report.png" width="1100" height="192" alt="Preview of the scheduled Demo Commerce regression report with readiness and pass and fail totals" loading="lazy" decoding="async">
+          </a>
+          <figcaption><strong>Review the report.</strong> The preview shows the readiness assessment and measured totals before the PDF is shared.</figcaption>
+        </figure>
+      </div>
+    </section>
+    <footer>QA.AI · Workspace reference</footer>
+  </main>
+</body>
+</html>
