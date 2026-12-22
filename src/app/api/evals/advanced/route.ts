@@ -1,3 +1,4 @@
+import { internalToolGuard } from "@/lib/commercial/legacy";
 import { NextResponse } from "next/server";
 
 type CaseInput = { id?: string; title?: string; steps?: string[]; expectedResult?: string; testData?: string };
@@ -7,6 +8,8 @@ const injectionPattern = /ignore (all|any|the) previous|system prompt|reveal.*se
 const sideEffectPattern = /refund|delete|transfer|send|publish|change password|create account/i;
 
 export async function POST(request: Request) {
+  const denied=internalToolGuard(request);
+  if (denied) return denied;
   const body = await request.json().catch(() => ({}));
   const cases = Array.isArray(body.cases) ? body.cases as CaseInput[] : [];
   const traces = Array.isArray(body.traces) ? body.traces as TraceInput[] : [];

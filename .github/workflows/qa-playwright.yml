@@ -8,18 +8,6 @@ on:
         type: choice
         options: [requirement, provider, both]
         default: both
-      spec_b64:
-        description: Base64-encoded approved Playwright spec
-        required: false
-        default: ''
-      case_map_b64:
-        description: Base64-encoded approved case mapping
-        required: false
-        default: ''
-      base_url:
-        description: Staging base URL
-        required: false
-        default: https://qaagent.minhstudy.com
 
 permissions:
   contents: read
@@ -44,33 +32,18 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run build
-      - name: Prepare approved generated spec
-        if: ${{ inputs.spec_b64 != '' }}
-        env:
-          SPEC_B64: ${{ inputs.spec_b64 }}
-          CASE_MAP_B64: ${{ inputs.case_map_b64 }}
-        run: |
-          mkdir -p e2e/generated
-          printf '%s' "$SPEC_B64" | base64 --decode > e2e/generated/approved.spec.ts
-          printf '%s' "$CASE_MAP_B64" | base64 --decode > e2e/generated/cases.json
       - name: Run browser tests
         env:
           SELECTED_CASES: ${{ inputs.cases }}
-          PLAYWRIGHT_BASE_URL: ${{ inputs.base_url }}
           PLAYWRIGHT_CI_STAGING: '1'
         run: |
-          if [ -f e2e/generated/approved.spec.ts ]; then
-            export CASE_MAP="$(base64 < e2e/generated/cases.json | tr -d '\n')"
-            npx playwright test generated/approved.spec.ts --project="${{ matrix.profile }}" --reporter=line,./e2e/ci-reporter.ts
-            exit $?
-          fi
           case "$SELECTED_CASES" in
             requirement) pattern='@requirement ' ;;
             provider) pattern='@provider ' ;;
             both) pattern='@(requirement|provider) ' ;;
             *) exit 2 ;;
           esac
-          npx playwright test --project="${{ matrix.profile }}" --grep "$pattern" --reporter=line,./e2e/ci-reporter.ts
+          npx playwright test --project="${{ matrix.profile }}" portal.spec.ts --grep "$pattern" --reporter=line,./e2e/ci-reporter.ts
       - name: Upload case report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

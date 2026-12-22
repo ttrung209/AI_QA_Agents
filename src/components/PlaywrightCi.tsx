@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Download, ExternalLink, Loader2, Play } from "lucide-react";
 import { ciCases, type CiCase, type CiResult } from "@/lib/ci-cases";
-import type { PlaywrightSpec, TestCase } from "@/types/qa";
+import type { TestCase } from "@/types/qa";
 
 interface RunState {
   id: number;
@@ -28,18 +28,20 @@ function label(status: string, conclusion?: string | null) {
   return (conclusion || "completed").replaceAll("_", " ");
 }
 
-export function PlaywrightCi({ approvedCases, spec, onDraft }: {
+export function PlaywrightCi({ approvedCases, onDraft }: {
   approvedCases: TestCase[];
-  spec: PlaywrightSpec | null;
   onDraft: (testCase: TestCase, result: CiResult, runUrl: string) => void;
 }) {
   const [bindings, setBindings] = useState<Partial<Record<CiCase, string>>>({});
   const [submitted, setSubmitted] = useState<Partial<Record<CiCase, TestCase>>>({});
   const keys = Object.keys(ciCases) as CiCase[];
-  const selected = spec
-    ? approvedCases.map(({ id }) => id)
-    : keys.filter((key) => approvedCases.some(({ id }) => id === bindings[key]));
+  const selected = keys.filter((key) => approvedCases.some(({ id }) => id === bindings[key]));
   const duplicate = selected.length === 2 && bindings[selected[0]] === bindings[selected[1]];
+  const [serverRunner,setServerRunner] = useState(false);
+  useEffect(() => {
+    fetch("/api/commercial/session").then((response) => response.ok ? response.json() : null)
+      .then((data) => setServerRunner(Boolean(data?.githubRunner))).catch(() => {});
+  }, []);
   const [token, setToken] = useState("");
   const [run, setRun] = useState<RunState | null>(null);
   const [starting, setStarting] = useState(false);
@@ -87,11 +89,7 @@ export function PlaywrightCi({ approvedCases, spec, onDraft }: {
       const res = await fetch("/api/playwright-ci", {
         method: "POST",
         headers: { Authorization: `Bearer ${token.trim()}`, "Content-Type": "application/json" },
-        body: JSON.stringify(spec ? {
-          specCode: spec.code,
-          caseMap: approvedCases.map(({ id, title }) => ({ id, title })),
-          stagingUrl: "https://qaagent.minhstudy.com",
-        } : { cases: selected.length === 2 ? "both" : selected[0] }),
+        body: JSON.stringify({ cases: selected.length === 2 ? "both" : selected[0] }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not start the run.");
@@ -115,7 +113,7 @@ export function PlaywrightCi({ approvedCases, spec, onDraft }: {
         </p>
       </div>
       <form onSubmit={startRun} className="flex flex-wrap items-end gap-3">
-        {!spec && keys.map((key) => (
+        {keys.map((key) => (
           <label key={key} className="w-full text-sm">
             {ciCases[key as keyof typeof ciCases]}
             <select className="bn-input ml-3 rounded-lg px-2 py-1"
@@ -127,24 +125,23 @@ export function PlaywrightCi({ approvedCases, spec, onDraft }: {
             </select>
           </label>
         ))}
-        {spec && <p className="w-full text-sm text-[#0ECB81]">Generated approved spec ready. {approvedCases.length} case(s) will run in CI.</p>}
-        {!approvedCases.length && <p className="w-full text-sm">Approve a test case and generate its spec first.</p>}
+        {!approvedCases.length && <p className="w-full text-sm">Approve a test case to map it to a reviewed GitHub Actions script.</p>}
         {duplicate && <p className="w-full text-sm">Select a different case for each script.</p>}
-        <label className="min-w-0 flex-[1_1_240px] text-sm">
+        {!serverRunner && <label className="min-w-0 flex-[1_1_240px] text-sm">
           GitHub access token
           <input type="password" autoComplete="off" spellCheck={false} required value={token}
             disabled={starting || Boolean(run && !finished && !error)}
             onChange={(event) => setToken(event.target.value)}
             className="bn-input mt-1.5 block w-full rounded-lg px-3 py-2" />
-        </label>
-        <button type="submit" disabled={starting || !token.trim() || !selected.length || duplicate || Boolean(run && !finished)}
+        </label>}
+        <button type="submit" disabled={starting || (!serverRunner && !token.trim()) || !selected.length || duplicate || Boolean(run && !finished)}
           className="bn-btn-primary inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm">
           {starting ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />}
           {starting ? "Starting…" : "Run Playwright"}
         </button>
       </form>
       <p className="text-xs text-[#aab2bd]">
-        Use a fine-grained token for <strong>AI_QA_Agents</strong> with <strong>Actions: Read and write</strong>.
+        {serverRunner ? "Using the server GitHub runner credential." : <>Use a fine-grained token for <strong>AI_QA_Agents</strong> with <strong>Actions: Read and write</strong>.</>}
         The token is kept in this tab while the page is open.{" "}
         <a className="inline-flex items-center gap-1 text-[#ffcb36] underline"
           href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">

@@ -1,6 +1,6 @@
 # QA.AI
 
-Type or paste your requirement on the home page. Choose **Add details** to include acceptance criteria and technical context. Review the clarification questions, generate test cases, approve cases and export a Playwright spec. Run previews are simulated. Local bug reports last until you reload the page. Record the evidence from your own retest to close or reopen a report.
+Type or paste your requirement on the home page. Choose **Add details** to include acceptance criteria and technical context. Review the clarification questions, generate test cases, approve cases and export a Playwright spec. Run previews are simulated. The legacy workspace saves bug drafts in the current browser. Record the evidence from your own retest to close or reopen a report.
 
 ## AI settings
 
@@ -44,22 +44,12 @@ When ready to connect your external Playwright framework or CI job:
 - **AI SDK**: Official Google GenAI SDK (`@google/genai`)
 - **Icons**: Lucide React
 
-## Run the QA Agent smoke suite from the portal
+## Reviewed Playwright smoke tests
 
-Open **Playwright**, enter a fine-grained GitHub token scoped to this repository with **Actions: Read and write**, and select **Run Playwright**. The portal polls GitHub for the run status. Desktop and mobile jobs each run the checked-in browser tests in Chromium and upload a trace bundle for 7 days. Download the bundle while signed in to GitHub and open the enclosed trace files in Playwright Trace Viewer.
+In the workspace, approve a case and map it to the matching reviewed script under **Run Playwright on GitHub Actions**. The desktop and mobile jobs run checked-in scripts against a fresh QA.AI staging build. The portal polls GitHub, maps outcomes to the approved case and links to trace artifacts when available. An authenticated administrator can use the configured server Actions credential.
 
-The workflow is pinned to the checked-in test suite and the production QA Agent URL. Generated specs are available for export separately. The GitHub token stays in the active tab's memory and the server forwards it to GitHub to dispatch and read the run.
-# Playwright CI for approved cases
+Generated specs remain available for export and human review. The GitHub workflow uses the checked-in test suite and no longer writes shared generated files.
 
-In the workspace, approve a case and open **Run Playwright on GitHub Actions**. Map it to the matching reviewed script and supply a GitHub token with Actions read/write access. The MVP provides two checked-in scenarios: requirement retention and provider switching. Add reviewed specs and register their keys to expand the suite. The runner executes checked-in code on a freshly built, isolated QA.AI staging instance.
+## Commercial workspace
 
-The portal polls the workflow and joins each browser result to the approved case selected at dispatch. For traces, download the linked artifact and open the displayed trace path in Playwright Trace Viewer. **Draft bug from failure** copies the assertion, expected result, and evidence references into a local draft. Drafts and run associations live in the current portal session.
-
-For a branch preview, set the server-side `QA_PLAYWRIGHT_REF` to the pushed branch. The live portal defaults to `main`.
-
-Validate the same staging build locally:
-
-```sh
-npm run build
-PLAYWRIGHT_CI_STAGING=1 PLAYWRIGHT_STAGING_PORT=3149 npx playwright test --reporter=line,./e2e/ci-reporter.ts
-```
+Open `/commercial` for customers, projects and environments, verified regression executions, scheduled runs, results and published PDF reports. Local setup, configuration, a five-minute demo, onboarding, and deployment requirements are in [the commercial workspace guide](commercial/README.md).

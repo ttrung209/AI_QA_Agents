@@ -1,0 +1,13 @@
+.git
+.vercel
+.env*
+node_modules
+.next
+.commercial
+work
+test-results
+playwright-report
+*.tsbuildinfo
+*.pem
+*.key
+.DS_Store

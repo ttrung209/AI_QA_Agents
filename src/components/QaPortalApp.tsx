@@ -698,7 +698,7 @@ export function QaPortalApp() {
         )}
 
         <div hidden={activeTab !== "playwright"} className="mx-auto max-w-[1440px] space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-          <PlaywrightCi approvedCases={approvedCases} spec={playwrightSpec} onDraft={(testCase, result, runUrl) => {
+          <PlaywrightCi approvedCases={approvedCases} onDraft={(testCase, result, runUrl) => {
             const id = crypto.randomUUID();
             const draft: BugTicket = {
               id,

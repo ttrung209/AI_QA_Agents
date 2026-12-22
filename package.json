@@ -8,23 +8,38 @@
     "build": "next build",
     "start": "next start -p 3000",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "commercial:worker": "node --env-file-if-exists=.env.local --import tsx commercial/worker.ts",
+    "commercial:test": "tsx --test commercial/tests/*.test.ts",
+    "commercial:verify": "tsx commercial/tests/local.mts",
+    "commercial:demo": "tsx commercial/demo.ts"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",
+    "ajv": "^8.20.0",
+    "cron-parser": "^5.10.7",
     "fflate": "^0.8.4",
+    "ipaddr.js": "^2.5.0",
     "lucide-react": "^0.511.0",
     "next": "^15.3.0",
+    "pdfkit": "^0.21.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
     "@tailwindcss/postcss": "^4.0.0",
     "@types/node": "^22.0.0",
+    "@types/pdfkit": "^0.17.7",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "tailwindcss": "^4.0.0",
+    "tsx": "^4.23.16",
     "typescript": "^5.8.0"
+  },
+  "overrides": {
+    "postcss": "8.5.35"
   }
 }

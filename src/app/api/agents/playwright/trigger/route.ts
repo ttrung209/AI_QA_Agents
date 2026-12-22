@@ -1,3 +1,4 @@
+import { internalToolGuard } from "@/lib/commercial/legacy";
 import { NextRequest, NextResponse } from "next/server";
 import {
   PlaywrightCaseResult,
@@ -7,6 +8,8 @@ import {
 } from "@/types/qa";
 
 export async function POST(request: NextRequest) {
+  const denied=internalToolGuard(request);
+  if (denied) return denied;
   try {
     const body = (await request.json()) as {
       story?: UserStory;

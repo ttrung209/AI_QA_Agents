@@ -1,3 +1,4 @@
+import { internalToolGuard } from "@/lib/commercial/legacy";
 import { NextRequest, NextResponse } from "next/server";
 import { callAIJSON, resolveAIConfig } from "@/lib/ai";
 import {
@@ -148,6 +149,8 @@ function buildDemoTestCases(
 }
 
 export async function POST(request: NextRequest) {
+  const denied=internalToolGuard(request);
+  if (denied) return denied;
   try {
     const body = (await request.json()) as {
       story?: UserStory;

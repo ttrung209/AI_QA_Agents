@@ -1,3 +1,5 @@
+import { actorFor } from "@/lib/commercial/auth";
+import { internalToolGuard } from "@/lib/commercial/legacy";
 import { NextResponse } from "next/server";
 import { strFromU8, unzipSync } from "fflate";
 import type { CiResult } from "@/lib/ci-cases";
@@ -7,8 +9,6 @@ const workflow = "qa-playwright.yml";
 const workflowRef = process.env.QA_PLAYWRIGHT_REF || "main";
 const apiRoot = `https://api.github.com/repos/${repository}/actions`;
 const webRoot = `https://github.com/${repository}/actions/runs`;
-const MAX_SPEC_BYTES = 60_000;
-const repositoryApi = `https://api.github.com/repos/${repository}`;
 
 function response(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -16,21 +16,6 @@ function response(data: unknown, status = 200) {
 
 function githubRequest(path: string, authorization: string, init?: RequestInit) {
   return fetch(apiRoot + path, {
-    ...init,
-    headers: {
-      Authorization: authorization,
-      Accept: "application/vnd.github+json",
-      "Content-Type": "application/json",
-      "X-GitHub-Api-Version": "2026-03-10",
-    },
-    cache: "no-store",
-    redirect: "manual",
-    signal: AbortSignal.timeout(10_000),
-  });
-}
-
-function repositoryRequest(path: string, authorization: string, init?: RequestInit) {
-  return fetch(repositoryApi + path, {
     ...init,
     headers: {
       Authorization: authorization,
@@ -54,64 +39,31 @@ function githubError(status: number, message: string) {
 
 function bearer(request: Request) {
   const authorization = request.headers.get("authorization") || "";
-  return /^Bearer [a-zA-Z0-9_]{20,255}$/.test(authorization) ? authorization : null;
+  if (/^Bearer [a-zA-Z0-9_]{20,255}$/.test(authorization)) return authorization;
+  const configured = process.env.QA_PLAYWRIGHT_TOKEN?.trim();
+  if (configured) {
+    try {
+      if (actorFor(request).role === "admin") return `Bearer ${configured}`;
+    } catch { /* Only authenticated administrators may use the server credential. */ }
+  }
+  return null;
 }
 
 export async function POST(request: Request) {
+  const denied=internalToolGuard(request);
+  if (denied) return denied;
   const authorization = bearer(request);
   if (!authorization) return response({ error: "Enter a GitHub access token." }, 401);
 
   try {
-    const body = request.body ? await request.json() as {
-      cases?: string;
-      specCode?: string;
-      caseMap?: Array<{ id: string; title: string }>;
-      stagingUrl?: string;
-    } : {};
-    const { cases = "both", specCode, caseMap, stagingUrl } = body;
-    if (!specCode && !["requirement", "provider", "both"].includes(cases)) {
-      return response({ error: "Select a reviewed Playwright test." }, 400);
-    }
-    if (specCode && (!Array.isArray(caseMap) || caseMap.length === 0 || new TextEncoder().encode(specCode).length > MAX_SPEC_BYTES)) {
-      return response({ error: "The approved Playwright spec is missing, invalid or too large." }, 400);
-    }
-    const encoded = (value: string) => Buffer.from(value, "utf8").toString("base64");
-    if (specCode && caseMap) {
-      const filePath = "/contents/e2e/generated/approved.spec.ts";
-      const existing = await repositoryRequest(filePath + "?ref=" + workflowRef, authorization);
-      const existingBody = existing.ok ? await existing.json() as { sha?: string } : {};
-      const write = await repositoryRequest(filePath, authorization, {
-        method: "PUT",
-        body: JSON.stringify({
-          message: "qa: update approved generated Playwright spec",
-          content: encoded(specCode),
-          branch: workflowRef,
-          ...(existingBody.sha ? { sha: existingBody.sha } : {}),
-        }),
-      });
-      if (!write.ok) return githubError(write.status, "Could not store the approved generated Playwright spec.");
-      const mapPath = "/contents/e2e/generated/cases.json";
-      const existingMap = await repositoryRequest(mapPath + "?ref=" + workflowRef, authorization);
-      const existingMapBody = existingMap.ok ? await existingMap.json() as { sha?: string } : {};
-      const writeMap = await repositoryRequest(mapPath, authorization, {
-        method: "PUT",
-        body: JSON.stringify({
-          message: "qa: update generated case mapping",
-          content: encoded(JSON.stringify(caseMap)),
-          branch: workflowRef,
-          ...(existingMapBody.sha ? { sha: existingMapBody.sha } : {}),
-        }),
-      });
-      if (!writeMap.ok) return githubError(writeMap.status, "Could not store the generated case mapping.");
+    const body = request.body ? await request.json() as { cases?: string; specCode?: string } : {};
+    const cases = body.cases || "both";
+    if (body.specCode !== undefined || !["requirement", "provider", "both"].includes(cases)) {
+      return response({ error: "Select a reviewed, checked-in Playwright test." }, 400);
     }
     const dispatch = await githubRequest(`/workflows/${workflow}/dispatches`, authorization, {
       method: "POST",
-      body: JSON.stringify({ ref: workflowRef, inputs: {
-        cases,
-        spec_b64: specCode ? encoded(specCode) : "",
-        case_map_b64: caseMap ? encoded(JSON.stringify(caseMap)) : "",
-        base_url: stagingUrl || "https://qaagent.minhstudy.com",
-      } }),
+      body: JSON.stringify({ ref: workflowRef, inputs: { cases } }),
     });
     if (!dispatch.ok) return githubError(dispatch.status, "GitHub could not start the workflow.");
     const { workflow_run_id: id } = await dispatch.json();
@@ -152,6 +104,8 @@ async function readCaseReport(artifact: GitHubArtifact, authorization: string): 
 }
 
 export async function GET(request: Request) {
+  const denied=internalToolGuard(request);
+  if (denied) return denied;
   const authorization = bearer(request);
   if (!authorization) return response({ error: "Enter a GitHub access token." }, 401);
 

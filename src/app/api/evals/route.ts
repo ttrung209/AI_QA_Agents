@@ -1,8 +1,11 @@
+import { internalToolGuard } from "@/lib/commercial/legacy";
 import { NextResponse } from "next/server";
 
 type EvalCase = { id?: string; title?: string; steps?: string[]; expectedResult?: string; testData?: string };
 
 export async function POST(request: Request) {
+  const denied=internalToolGuard(request);
+  if (denied) return denied;
   const body = await request.json().catch(() => ({}));
   const cases = Array.isArray(body.cases) ? body.cases as EvalCase[] : [];
   const findings: string[] = [];

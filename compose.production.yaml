@@ -1,0 +1,50 @@
+x-qa-runtime: &qa-runtime
+  image: qaai-commercial:local
+  build:
+    context: .
+    dockerfile: commercial/ops/Dockerfile
+  env_file: ${QA_RUNTIME_ENV_FILE:-.env.production.local}
+  environment:
+    QA_DB_PATH: /data/workspace.sqlite
+    QA_ARTIFACT_DIR: /data/artifacts
+    QA_COMMERCIAL_ONLY: "1"
+    QA_ADMIN_EMAIL: ""
+    QA_ADMIN_PASSWORD: ""
+  volumes:
+    - qa-data:/data
+  init: true
+  restart: unless-stopped
+
+services:
+  web:
+    <<: *qa-runtime
+    ports:
+      - "127.0.0.1:3212:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/commercial/health').then(res => process.exit(res.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+  worker:
+    <<: *qa-runtime
+    command: ["node", "--import", "tsx", "commercial/worker.ts"]
+    shm_size: 512m
+  proxy:
+    image: caddy:2
+    profiles: ["https"]
+    restart: unless-stopped
+    environment:
+      QA_DEPLOY_DOMAIN: ${QA_DEPLOY_DOMAIN:-qaagent.minhstudy.com}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - "./commercial/ops/Caddyfile:/etc/caddy/Caddyfile:ro"
+      - proxy-data:/data
+      - proxy-config:/config
+
+volumes:
+  qa-data:
+  proxy-data:
+  proxy-config:
