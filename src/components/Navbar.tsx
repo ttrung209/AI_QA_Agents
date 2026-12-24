@@ -45,7 +45,7 @@ export function Navbar({
               {count > 0 && <span className="text-xs">{count}</span>}
             </button>
           ))}
-          <a href="/commercial" className="flex h-11 items-center px-2 text-xs font-medium text-[#ffcb36] md:h-18 md:text-sm">Customers</a>
+          <a href="/" className="flex h-11 items-center px-2 text-xs font-medium text-[#ffcb36] md:h-18 md:text-sm">QA Workspace</a>
         </nav>
         <button onClick={onOpenSettings} aria-label="Portal settings"
           className="flex h-10 items-center gap-2 text-xs font-medium text-[#c4c9d0] hover:text-white">

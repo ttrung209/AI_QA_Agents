@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./assistant-fixture";
 
 test("links an approved case to CI evidence and drafts a bug", async ({ page }) => {
   const error = "Expected the requirement to survive navigation";
@@ -25,7 +25,7 @@ test("links an approved case to CI evidence and drafts a bug", async ({ page }) 
       }],
     } });
   });
-  await page.goto("/");
+  await page.goto("/assistant");
   await page.getByRole("textbox", { name: "Requirement", exact: true }).fill("Save the requirement.");
   await page.getByRole("button", { name: "Add details" }).click();
   await page.getByRole("button", { name: /Test Cases/ }).first().click();

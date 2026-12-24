@@ -6,6 +6,7 @@ import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 const migrations = [
   "001-commercial.sql",
   "002-worker-health.sql",
+  "003-project-requirements.sql",
 ];
 
 const state = globalThis as typeof globalThis & { qaCommercialDb?: DatabaseSync };

@@ -1,10 +1,8 @@
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
-import { QaPortalApp } from "@/components/QaPortalApp";
-import { internalToolsAllowed } from "@/lib/commercial/legacy";
+import { CommercialWorkspace } from "@/components/commercial/Workspace";
+import "./commercial/workspace.css";
 
-export default async function HomePage() {
-  const incoming=await headers();
-  if (!internalToolsAllowed(new Request("https://qa.internal", {headers:incoming}))) redirect("/commercial");
-  return <QaPortalApp />;
+export const metadata = { title: "QA.AI — QA Workspace" };
+
+export default function HomePage() {
+  return <CommercialWorkspace />;
 }

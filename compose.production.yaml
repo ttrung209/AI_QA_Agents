@@ -7,7 +7,6 @@ x-qa-runtime: &qa-runtime
   environment:
     QA_DB_PATH: /data/workspace.sqlite
     QA_ARTIFACT_DIR: /data/artifacts
-    QA_COMMERCIAL_ONLY: "1"
     QA_ADMIN_EMAIL: ""
     QA_ADMIN_PASSWORD: ""
   volumes:

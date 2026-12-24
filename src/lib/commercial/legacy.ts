@@ -5,7 +5,7 @@ export function internalToolsAllowed(request: Request) {
   if (sessionToken(request)) {
     try { return actorFor(request).role === "admin"; } catch { /* expired session */ }
   }
-  return process.env.QA_COMMERCIAL_ONLY !== "1";
+  return false;
 }
 
 export function internalToolGuard(request: Request) {

@@ -12,7 +12,11 @@ const standIn=createServer(async (req,res)=>{
   for await(const chunk of req) request+=chunk;
   res.setHeader("Content-Type","application/json");
   if (request.includes("Fixture provider rejected")) { res.statusCode=503;res.end("{}");return; }
-  const cases=[{id:"product-list",name:"Read the product list",kind:"api",method:"GET",path:"/products",assertions:[{kind:"status",value:200}]}];
+  const cases=request.includes("Unified browser requirement") ?
+    [{id:"storefront-heading",name:"Show storefront heading",kind:"web",steps:[
+      {action:"goto",path:"/"},{action:"visible",target:{role:"heading",name:"Demo Commerce"}},
+    ]}] :
+    [{id:"product-list",name:"Read the product list",kind:"api",method:"GET",path:"/products",assertions:[{kind:"status",value:200}]}];
   res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({cases})}}]}));
 });
 async function bind(server:ReturnType<typeof createServer>) {
@@ -28,7 +32,7 @@ await new Promise<void>((resolve)=>portFinder.close(()=>resolve()));
 const origin=`http://127.0.0.1:${port}`;
 const env={...process.env,QA_DB_PATH:join(runtime,"workspace.sqlite"),QA_ARTIFACT_DIR:join(runtime,"artifacts"),
   QA_PUBLIC_ORIGIN:origin,QA_ADMIN_EMAIL:"admin@example.invalid",QA_ADMIN_PASSWORD:"local-fixture-only-Password",
-  QA_VERIFY_OUTPUT:output, QA_EXPECT_AI_DRAFT_STATUS:"200", QA_COMMERCIAL_AI_PROVIDER:"custom", QA_COMMERCIAL_ONLY:"0",
+  QA_VERIFY_OUTPUT:output, QA_EXPECT_AI_DRAFT_STATUS:"200", QA_COMMERCIAL_AI_PROVIDER:"custom",
   AI_BASE_URL:`http://127.0.0.1:${providerPort}/v1`,AI_API_KEY:"fixture-only",AI_MODEL:"fixture",
   GEMINI_API_KEY:"",OPENAI_API_KEY:"",OPENROUTER_API_KEY:""};
 const web=spawn(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p",String(port)],{env,stdio:"inherit"});

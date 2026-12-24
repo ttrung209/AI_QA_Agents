@@ -1,9 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./assistant-fixture";
 
 test("@requirement preserves a manually entered requirement across the workspace", async ({ page }) => {
   const requirement = "A signed-in user can change their display name.\nKeep the new name after reload.";
 
-  await page.goto("/");
+  await page.goto("/assistant");
   const input = page.getByRole("textbox", { name: "Requirement", exact: true });
   await expect(page.getByRole("button", { name: "Analyze", exact: true })).toBeDisabled();
 
@@ -17,7 +17,7 @@ test("@requirement preserves a manually entered requirement across the workspace
 });
 
 test("@provider supports switching AI providers without carrying the previous key", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/assistant");
   const settings = page.getByRole("button", { name: "Portal settings" });
   await settings.click();
 

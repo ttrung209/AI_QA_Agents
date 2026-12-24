@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Activity, CalendarClock, ClipboardList, FileText, Gauge, Layers3, LogOut, Menu, Plus, Settings2, Users } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Activity, CalendarClock, ClipboardList, FileText, Gauge, Layers3, LogOut, Menu, Plus, Settings2, Sparkles, Users } from "lucide-react";
 import type { Result, TestDefinition } from "@/lib/commercial/definitions";
 import { ApiRequestBuilder } from "./ApiRequestBuilder";
 import type { ReportData } from "@/lib/commercial/report";
@@ -23,9 +23,9 @@ const decode=<T,>(value:unknown):T=>JSON.parse(String(value)) as T;
 const reportLink=(project:string,id:unknown)=>`${endpoint}report/${id}?project=${project}`;
 const string=(value:unknown)=>value == null ? "" : String(value);
 
-async function request(path:string,body?:unknown) {
+async function request(path:string,body?:unknown,headers:Record<string,string>={}) {
   const response=await fetch(endpoint+path,body===undefined ? {cache:"no-store"} : {
-    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),
+    method:"POST",headers:{"Content-Type":"application/json",...headers},body:JSON.stringify(body),
   });
   const data=await response.json();
   if (!response.ok) throw new Error(data.error || "Request failed.");
@@ -85,12 +85,12 @@ function Login({onSession}:{onSession:()=>Promise<void>}) {
       <Field name="password" label="Password" type="password" required/>
     </Form>
     {invite && <Button secondary onClick={()=>setInvite("")}>Sign in with an existing account</Button>}
-    <a className="cq-link" href="/">Open the QA assistant</a>
   </Panel></main>;
 }
 
 const NAV = [
   ["Dashboard",Gauge],["Customers",Users],["Projects",Layers3],["Environments",Settings2],
+  ["Requirements & AI",Sparkles],
   ["API Testing",ClipboardList],["Web Automation",Activity],["Test Results",Activity],
   ["Schedules",CalendarClock],["Bugs",ClipboardList],["Reports",FileText],
 ] as const;
@@ -101,6 +101,74 @@ const emptyRequest: TestDefinition={
   id:"api-request",name:"Check endpoint",kind:"api",approved:false,method:"GET",path:"/health",
   assertions:[{kind:"status",value:200}],
 };
+
+function RequirementsEditor({project,onReview}:{project:string;onReview:(kind:"api"|"web",cases:TestDefinition[])=>void}) {
+  const [source,setSource]=useState<string|null>(null);
+  const [kind,setKind]=useState<"api"|"web">("api");
+  const [provider,setProvider]=useState("");
+  const [apiKey,setApiKey]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  const [message,setMessage]=useState("");
+  const mounted=useRef(false);
+
+  useEffect(()=>{
+    mounted.current=true;
+    let active=true;
+    request("requirements?"+new URLSearchParams({project})).then(value=>{
+      if (active) setSource(value.source);
+    }).catch(failure=>{ if (active) setError(failure.message); });
+    return ()=>{ active=false; mounted.current=false; };
+  },[project]);
+
+  async function save(generate:boolean) {
+    if (source===null || busy) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await request("requirements",{projectId:project,source});
+      if (!mounted.current) return;
+      if (generate) {
+        const credentials:Record<string,string>=provider ? {"x-ai-provider":provider,"x-ai-api-key":apiKey.trim()} : {};
+        const result=await request("ai-drafts",{projectId:project,source,kind},credentials);
+        if (mounted.current) onReview(kind,result.cases);
+      } else setMessage("Requirement saved to this project.");
+    } catch (failure) {
+      if (mounted.current) setError((failure as Error).message);
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  return <Panel title="Draft tests from a project requirement">
+    <p>Save the requirement to this project, draft functional checks, then review and approve the cases before execution. Omit credentials and sensitive data.</p>
+    {error && <p role="alert" className="cq-error">{error}</p>}
+    {message && <p role="status" className="cq-muted">{message}</p>}
+    {source===null ? (!error && <p>Loading requirement…</p>) : <div className="cq-form">
+      <label className="cq-field">Requirement<textarea rows={7} maxLength={24000} value={source} disabled={busy} onChange={event=>setSource(event.target.value)}/></label>
+      <label className="cq-field">Draft type<select aria-label="Draft type" value={kind} disabled={busy} onChange={event=>setKind(event.target.value==="web" ? "web" : "api")}>
+        <option value="api">API checks</option><option value="web">Playwright browser checks</option>
+      </select></label>
+      <details>
+        <summary>AI provider settings</summary>
+        <div className="cq-fields">
+          <label className="cq-field">AI provider<select aria-label="AI provider" value={provider} disabled={busy} onChange={event=>{setProvider(event.target.value);setApiKey("");}}>
+            <option value="">Server configuration</option><option value="gemini">Google Gemini</option>
+            <option value="openai">OpenAI</option><option value="openrouter">OpenRouter</option>
+          </select></label>
+          {provider && <label className="cq-field">AI API key<input type="password" value={apiKey} disabled={busy}
+            autoComplete="off" spellCheck={false} onChange={event=>setApiKey(event.target.value)}/></label>}
+        </div>
+        {provider && <p className="cq-muted">The key stays in this form until you leave it and is sent only when generating a draft.</p>}
+      </details>
+      <div className="cq-toolbar">
+        <Button secondary disabled={busy} onClick={()=>void save(false)}>Save requirement</Button>
+        <Button disabled={busy || !source.trim() || Boolean(provider && !apiKey.trim())} onClick={()=>void save(true)}>{busy ? "Working…" : "Generate AI draft"}</Button>
+      </div>
+    </div>}
+  </Panel>;
+}
 
 export function CommercialWorkspace() {
   const [session,setSession]=useState<Session|null>();
@@ -207,7 +275,7 @@ export function CommercialWorkspace() {
     return <Form label={selectedCases.length ? "Run selected cases" : "Run suite"} onSubmit={(form)=>runForm(form,selectedCases)}>
       <div className="cq-fields">
         <label className="cq-field">Environment<select name="environment">{overview.environments.map((item)=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}</select></label>
-        <label className="cq-field">Test suite<select name="suite" defaultValue={string(editor?.id)} onChange={()=>setSelectedCases([])}>{overview.suites.map((item)=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}</select></label>
+        <label className="cq-field">Test suite<select aria-label="Test suite" key={string(editor?.id)} name="suite" defaultValue={string(editor?.id)} onChange={()=>setSelectedCases([])}>{overview.suites.map((item)=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}</select></label>
         <Field label="Browser profiles" name="profiles" options={["both","desktop","mobile"]} value="both"/>
       </div>
       {selectedCases.length>0 && <p>{selectedCases.length} cases selected <button type="button" className="cq-link" onClick={()=>setSelectedCases([])}>Clear selection</button></p>}
@@ -217,12 +285,12 @@ export function CommercialWorkspace() {
   return <div className="cq-shell">
     <aside className={menu ? "cq-sidebar opened" : "cq-sidebar"}>
       <div className="cq-brand">QA<span>.AI</span></div>
-      <nav aria-label="Commercial workspace">
+      <nav aria-label="QA Workspace">
         {adminTabs.map(([label,Icon])=><button type="button" key={label} aria-current={tab===label ? "page" : undefined}
           onClick={()=>select(label)}><Icon size={17}/>{label}</button>)}
       </nav>
       <a className="cq-link" href="/qa-guide.html">Product guide</a>
-      {admin && <a className="cq-link" href="/">QA assistant &amp; roadmap</a>}
+      {admin && <a className="cq-link" href="/assistant">Legacy assistant &amp; roadmap</a>}
     </aside>
     <main className="cq-main">
       <header className="cq-top">
@@ -353,7 +421,7 @@ export function CommercialWorkspace() {
             {invite && <label className="cq-field">One-time invite link<input readOnly value={invite} onFocus={(event)=>event.target.select()}/></label>}
             <Form label="Create invite link" onSubmit={async(form)=>{
               const result=await act("invite",{email:form.get("email")});
-              setInvite(`${location.origin}/commercial#invite=${result.token}`);
+              setInvite(`${location.origin}/#invite=${result.token}`);
             }}><Field label="Customer email" name="email" type="email" required/></Form>
           </Panel>}
         </>}
@@ -381,6 +449,14 @@ export function CommercialWorkspace() {
           </Panel>
         </div>}
 
+        {admin && tab==="Requirements & AI" && (project
+          ? <RequirementsEditor key={project} project={project} onReview={(kind,cases)=>{
+            select(kind==="api" ? "API Testing" : "Web Automation");
+            setDraft(JSON.stringify(cases,null,2));
+            setMessage("Review the draft and approve each case you want to run.");
+          }}/>
+          : <Panel title="Select a project"><p>Create or select a project to save requirements and generate drafts.</p></Panel>)}
+
         {admin && (tab==="API Testing" || tab==="Web Automation") && project && <>
           <Panel title="Test suites" control={<Button secondary onClick={()=>{setEditor(null);setSelectedCases([]);setDraft(JSON.stringify(tab==="API Testing" ? [emptyRequest] : [{id:"web-home",name:"Show home heading",kind:"web",approved:false,steps:[{action:"goto",path:"/"},{action:"visible",target:{role:"heading",name:"Welcome"}}]}],null,2));}}>New suite</Button>}>
             {overview?.suites.filter((item)=>["both",tab==="API Testing" ? "api" : "web"].includes(string(item.kind))).map((item)=><button className="cq-row cq-record" key={string(item.id)} type="button"
@@ -389,16 +465,26 @@ export function CommercialWorkspace() {
           {tab==="API Testing" && <Panel title="Import API requests">
             <Form label="Load drafts" onSubmit={async(form)=>{
               const input=Object.fromEntries(form);
-              const result=await act(input.format==="ai" ? "ai-drafts" : "import",input);
+              const result=await act("import",input);
               setEditor(null);setDraft(JSON.stringify(result.cases,null,2));
-              setMessage(result.warnings?.join(" ") || (result.cached ? "Loaded cached AI drafts." : "Review the drafts before approving them."));
+              setMessage(result.warnings?.join(" ") || "Review the drafts before approving them.");
             }}>
-              <Field name="format" label="Source format" options={["openapi","postman","curl","ai"]} value="openapi"/>
+              <Field name="format" label="Source format" options={["openapi","postman","curl"]} value="openapi"/>
               <Field name="source" label="Document or requirements" type="textarea" value={overview?.project.specification} required/>
             </Form>
           </Panel>}
           {draft && <Panel title="Review and edit test definitions">
             {tab==="API Testing" && <ApiRequestBuilder cases={draftCases} onChange={(cases)=>setDraft(JSON.stringify(cases,null,2))}/>}
+            {draftCases.length > 0 && <fieldset className="cq-choices">
+              <legend>Approve cases for execution</legend>
+              {draftCases.map((test,index)=><label className="cq-check" key={index}>
+                <input type="checkbox" checked={test?.approved===true} disabled={!test || typeof test!=="object"} onChange={event=>{
+                  const checked=event.target.checked;
+                  setDraft(JSON.stringify(draftCases.map((item,position)=>position===index ? {...item,approved:checked} : item),null,2));
+                }}/>
+                <span>Approve {typeof test?.name==="string" && test.name ? test.name : `case ${index+1}`}</span>
+              </label>)}
+            </fieldset>}
             <Form key={string(editor?.id)} label="Save suite" onSubmit={async(form)=>{
               let cases:TestDefinition[];
               try { cases=JSON.parse(draft); }
@@ -412,7 +498,7 @@ export function CommercialWorkspace() {
                 <Field name="tag" label="Tag" options={["smoke","regression"]} value={editor?.tag || "smoke"}/>
               </div>
               <label className="cq-field">Structured test cases<textarea rows={11} spellCheck={false} className="cq-code" value={draft} onChange={(event)=>setDraft(event.target.value)}/></label>
-              <p className="cq-muted">Set <code>approved</code> to true after reviewing each case and its assertions. Use workspace variables with <code>{"{{var:name}}"}</code> and credential references with <code>{"{{secret:name}}"}</code>.</p>
+              <p className="cq-muted">Review the assertions before approving a case. Use workspace variables with <code>{"{{var:name}}"}</code> and credential references with <code>{"{{secret:name}}"}</code>.</p>
             </Form>
             {editor?.cases && <details><summary>Select approved cases for this run</summary><div className="cq-choices">
               {decode<TestDefinition[]>(editor.cases).filter((test)=>test.approved).map(test=><label className="cq-check" key={test.id}><input type="checkbox" checked={selectedCases.includes(test.id)}
@@ -508,6 +594,7 @@ export function CommercialWorkspace() {
               const result=await act("report",{title:form.get("title"),filters:{
                 from:Date.parse(idOf(form,"from")),to:Date.parse(idOf(form,"to"))+86_400_000-1,
                 ...(kind ? {kind} : {}),...(filter.environment ? {environment:filter.environment} : {}),
+                ...(form.get("suite") ? {suite:form.get("suite")} : {}),
               }});
               setReportPreview(await request(`report/${result.id}?project=${project}&preview=1`));
             }}>
@@ -515,6 +602,9 @@ export function CommercialWorkspace() {
                 <Field label="Report title" name="title" value="Weekly Quality Report" required/>
                 <Field label="From" name="from" type="date" value={filter.from} required/>
                 <Field label="Through" name="to" type="date" value={filter.to} required/>
+                <label className="cq-field">Test suite<select aria-label="Test suite" name="suite" defaultValue={filter.suite}><option value="">All suites</option>
+                  {overview?.suites.map(item=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}
+                </select></label>
                 <label className="cq-field">Scope<select name="kind"><option value="">API and browser</option><option value="api">API automation</option><option value="web">Web regression</option></select></label>
               </div>
             </Form>

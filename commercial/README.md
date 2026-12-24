@@ -1,6 +1,6 @@
 # Commercial QA workspace
 
-The commercial workspace is available at `/commercial`. The existing QA assistant, roadmap, guides and reviewed GitHub Actions smoke workflow remain available to the operator.
+The QA Workspace opens at `/`, with `/commercial` available for existing links and invitations. Administrators can open **Requirements & AI** for the selected project. The legacy assistant and roadmap are available at `/assistant` after administrator sign-in. An administrator can use the configured server provider or enter a temporary Gemini, OpenAI, or OpenRouter key in **AI provider settings**. New requirements are stored per project and can be turned into reviewed API or Playwright suites and suite-specific reports.
 
 ## Local start
 
@@ -19,7 +19,7 @@ npm run dev
 npm run commercial:worker
 ~~~
 
-Open `http://localhost:3000/commercial` and sign in. The worker initializes SQLite on first start using the versioned SQL migrations under `commercial/migrations/`. An existing admin is preserved when the worker restarts. Mark a customer Inactive or a project Archived to suspend customer access and prevent new runs. The bootstrap password is used only to create the first account. Remove it from the service environment after bootstrap. The desktop and mobile portal can also be tested through a compiled production build.
+Open `http://localhost:3000/` and sign in. The worker initializes SQLite on first start using the versioned SQL migrations under `commercial/migrations/`. An existing admin is preserved when the worker restarts. Mark a customer Inactive or a project Archived to suspend customer access and prevent new runs. The bootstrap password is used only to create the first account. Remove it from the service environment after bootstrap. The desktop and mobile portal can also be tested through a compiled production build.
 
 The worker checks persisted schedules and claims queued runs independently of the browser. Keep it running alongside Next.js. SQLite WAL and the queue claim transaction allow the web process and worker to share a disk. This is a single-host design. Give the application a private service account, a persistent local disk, HTTPS and a service supervisor. Back up the database using SQLite's backup method and retain the associated artifact folder with restricted permissions. Test restores before inviting customers.
 
@@ -31,7 +31,6 @@ The worker checks persisted schedules and claims queued runs independently of th
 | `QA_ARTIFACT_DIR` | Persistent file directory for run-specific evidence |
 | `QA_ADMIN_EMAIL` and `QA_ADMIN_PASSWORD` | Bootstrap the first admin locally |
 | `QA_PUBLIC_ORIGIN` | Exact origin for session cookie security and same-origin API writes |
-| `QA_COMMERCIAL_ONLY=1` | Require an admin session for the legacy QA assistant and related APIs on a customer host |
 | `QA_APPROVED_ORIGINS` | Comma-separated exact HTTPS origins approved by the operator |
 | `QA_SANDBOX_ORIGINS` | Subset of approved origins eligible for explicit environment-level write approval |
 | `QA_SECRET_REFS` | JSON keyed by environment ID and alias, supplied by the host's secret manager |
@@ -40,7 +39,7 @@ The worker checks persisted schedules and claims queued runs independently of th
 | `QA_PLAYWRIGHT_TOKEN` | Optional Actions read/write token for reviewed GitHub smoke tests, available to signed-in admins only |
 | `QA_PLAYWRIGHT_REF` | Optional reviewed workflow branch for the legacy GitHub smoke handoff |
 
-The current Vercel site is not the commercial runtime. It has no persistent SQLite disk or continuous worker. Run the commercial app on a persistent Node host or migrate storage and the worker before deployment. No deployment or GitHub push is part of this delivery.
+The QA Workspace requires a persistent Node.js host with a writable SQLite volume and a continuously running worker.
 
 ## Five-minute demo
 

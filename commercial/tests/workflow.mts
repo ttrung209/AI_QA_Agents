@@ -38,11 +38,18 @@ const browser=await chromium.launch();
 try {
   const desktop=await browser.newContext({viewport:{width:1440,height:1020},reducedMotion:"reduce"});
   const admin=await desktop.newPage();
-  await admin.goto(origin+"/commercial");
+  await admin.goto(origin+"/");
   await admin.getByLabel("Email",{exact:true}).fill(email);
   await admin.getByLabel("Password",{exact:true}).fill(password);
   await admin.getByRole("button",{name:"Sign in",exact:true}).click();
   await expect(admin.getByRole("heading",{name:"Dashboard",exact:true})).toBeVisible();
+  const anonymous=await browser.newContext();
+  const anonymousLegacy=await anonymous.request.get(origin+"/assistant",{maxRedirects:0});
+  assert.equal(anonymousLegacy.status(),307);
+  await post(anonymous.request,"ai-drafts",{source:"Example functional requirement"},401);
+  const anonymousAI=await anonymous.request.post(origin+"/api/agents/requirements",{data:{}});
+  assert.equal(anonymousAI.status(),403);
+  await anonymous.close();
   const csrf=await desktop.request.post(route("demo"),{data:{},headers:{origin:"https://invalid.example"}});
   assert.equal(csrf.status(),403);
 
@@ -70,6 +77,44 @@ try {
   const demo=(await post(desktop.request,"demo")).id;
   const data=await read(desktop.request,`overview?project=${demo}`);
   const generatedForDemo=await post(desktop.request,"ai-drafts",{projectId:demo,source:"OpenAPI: GET /products returns the synthetic catalog."},generationExpected);
+  if (generationExpected===200) {
+    await admin.reload();
+    await admin.getByLabel("Project",{exact:true}).selectOption(demo);
+    await admin.getByRole("button",{name:"Requirements & AI",exact:true}).click();
+    const requirement="Unified browser requirement: the Demo Commerce storefront shows its heading.";
+    await admin.getByRole("textbox",{name:"Requirement",exact:true}).fill(requirement);
+    await admin.getByRole("button",{name:"Save requirement",exact:true}).click();
+    await expect(admin.getByRole("status")).toHaveText("Requirement saved to this project.");
+    await admin.reload();
+    await admin.getByLabel("Project",{exact:true}).selectOption(project);
+    await admin.getByRole("button",{name:"Requirements & AI",exact:true}).click();
+    await expect(admin.getByRole("textbox",{name:"Requirement",exact:true})).toHaveValue("");
+    await admin.getByLabel("Project",{exact:true}).selectOption(demo);
+    await admin.getByRole("button",{name:"Requirements & AI",exact:true}).click();
+    await expect(admin.getByRole("textbox",{name:"Requirement",exact:true})).toHaveValue(requirement,{timeout:15000});
+    await admin.getByRole("combobox",{name:"Draft type",exact:true}).selectOption("web");
+    await admin.getByRole("button",{name:"Generate AI draft",exact:true}).click();
+    await expect(admin.getByRole("heading",{name:"Web Automation",exact:true})).toBeVisible();
+    const approval=admin.getByRole("checkbox",{name:"Approve Show storefront heading",exact:true});
+    await expect(approval).not.toBeChecked();
+    await approval.check();
+    await admin.getByLabel("Suite name",{exact:true}).fill("Unified browser suite");
+    await admin.getByRole("button",{name:"Save suite",exact:true}).click();
+    const execution=admin.locator("section.cq-panel").filter({has:admin.getByRole("heading",{name:"Execute against the selected environment"})});
+    const suiteSelect=execution.getByRole("combobox",{name:"Test suite",exact:true});
+    await expect(suiteSelect.locator("option:checked")).toHaveText("Unified browser suite");
+    await execution.getByRole("button",{name:"Run suite",exact:true}).click();
+    await expect(admin.getByRole("heading",{name:"Passed",exact:true})).toBeVisible({timeout:90000});
+    await expect(admin.getByText("Show storefront heading · desktop",{exact:true})).toBeVisible();
+    await expect(admin.getByText("Show storefront heading · mobile",{exact:true})).toBeVisible();
+    await admin.getByRole("button",{name:"Reports",exact:true}).click();
+    await admin.getByLabel("Report title",{exact:true}).fill("Unified browser report");
+    await admin.getByRole("combobox",{name:"Test suite",exact:true}).selectOption({label:"Unified browser suite"});
+    await admin.getByRole("button",{name:"Generate draft PDF",exact:true}).click();
+    await expect(admin.getByRole("heading",{name:"Unified browser report",exact:true})).toBeVisible();
+    await expect(admin.getByText("2 passed · 0 failed · 0 skipped",{exact:true})).toBeVisible();
+  }
+
   const approved=[...importResult.cases,...(generatedForDemo.cases || [])].map((item:{approved:boolean})=>({...item,approved:true}));
   const importedSuite=await post(desktop.request,"suite",{projectId:demo,name:"Imported product smoke",kind:"api",tag:"smoke",cases:approved});
   const importedRun=await post(desktop.request,"run",{projectId:demo,environmentId:data.environments[0].id,suiteId:importedSuite.id});
@@ -164,6 +209,15 @@ try {
   await customerPage.getByRole("button",{name:"Reports",exact:true}).click();
   await expect(customerPage.getByRole("link",{name:"Download PDF",exact:true})).toHaveAttribute("href",new RegExp(published));
 
+  await customerPage.goto(origin+"/");
+  await expect(customerPage.getByRole("heading",{name:"Dashboard",exact:true})).toBeVisible();
+  await customerPage.getByRole("button",{name:"Toggle menu"}).click();
+  await expect(customerPage.getByRole("button",{name:"Requirements & AI",exact:true})).toHaveCount(0);
+  await read(customer.request,`requirements?project=${demo}`,403);
+  await post(customer.request,"requirements",{projectId:demo,source:"Customer write attempt"},403);
+  await post(customer.request,"ai-drafts",{projectId:demo,source:"Customer generation attempt"},403);
+  const customerLegacy=await customer.request.get(origin+"/assistant",{maxRedirects:0});
+  assert.equal(customerLegacy.status(),307);
   const view=await read(customer.request,`overview?project=${demo}`);
   assert.equal(view.defects.length,1);
   assert.ok(!JSON.stringify(view).includes("SEEDED_DEFECT"));
@@ -210,7 +264,7 @@ try {
   await admin.getByRole("button",{name:"Test Results",exact:true}).click();
   await expect(admin.getByRole("heading",{name:"Execution history",exact:true})).toBeVisible();
   assert.equal(get<{integrity_check:string}>("PRAGMA integrity_check")?.integrity_check,"ok");
-  assert.equal(get<{user_version:number}>("PRAGMA user_version")?.user_version,2);
+  assert.equal(get<{user_version:number}>("PRAGMA user_version")?.user_version,3);
 
   console.log(JSON.stringify({result:"passed",run:kickoff.id,scheduledRun:scheduledRun.id,report:published,
     api:outcome.results.filter((item:{profile?:string})=>!item.profile).length,

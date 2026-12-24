@@ -1,6 +1,6 @@
 # QA.AI
 
-Type or paste your requirement on the home page. Choose **Add details** to include acceptance criteria and technical context. Review the clarification questions, generate test cases, approve cases and export a Playwright spec. Run previews are simulated. The legacy workspace saves bug drafts in the current browser. Record the evidence from your own retest to close or reopen a report.
+Open **Requirements & AI** in the main QA Workspace to draft and review tests for the selected project. The legacy assistant at `/assistant` keeps the original browser-based workflow. There, type or paste your requirement. Choose **Add details** to include acceptance criteria and technical context. Review the clarification questions, generate test cases, approve cases and export a Playwright spec. Run previews are simulated. The legacy workspace saves bug drafts in the current browser. Record the evidence from your own retest to close or reopen a report.
 
 ## AI settings
 
@@ -52,4 +52,4 @@ Generated specs remain available for export and human review. The GitHub workflo
 
 ## Commercial workspace
 
-Open `/commercial` for customers, projects and environments, verified regression executions, scheduled runs, results and published PDF reports. Local setup, configuration, a five-minute demo, onboarding, and deployment requirements are in [the commercial workspace guide](commercial/README.md).
+Open `/` for customers, projects and environments, verified regression executions, scheduled runs, results and published PDF reports. Existing `/commercial` links still open the workspace. Local setup, configuration, a five-minute demo, onboarding, and deployment requirements are in [the commercial workspace guide](commercial/README.md).
