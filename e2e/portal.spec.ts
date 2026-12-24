@@ -1,36 +1,66 @@
+import { randomUUID } from "node:crypto";
+import type { Page } from "@playwright/test";
 import { expect, test } from "./assistant-fixture";
 
-test("@requirement preserves a manually entered requirement across the workspace", async ({ page }) => {
-  const requirement = "A signed-in user can change their display name.\nKeep the new name after reload.";
+async function openProjectRequirements(page: Page, baseURL: string) {
+  const origin = new URL(baseURL).origin;
+  const post = async (action: string, data: object) => {
+    const response = await page.request.post(origin + "/api/commercial/" + action, {
+      headers: { origin },
+      data,
+    });
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
+  const customer = await post("customer", {
+    name: "QA smoke " + randomUUID(), logo: "", contact: "", email: "",
+    country: "", timezone: "UTC", status: "trial", notes: "",
+  });
+  const project = await post("project", {
+    customerId: customer.id, name: "Requirements smoke", description: "", website: "", api: "", status: "active",
+  });
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "Project", exact: true }).selectOption(project.id);
+  await openRequirementsTab(page);
+}
 
-  await page.goto("/assistant");
+async function openRequirementsTab(page: Page) {
+  const toggle = page.getByRole("button", { name: "Toggle menu" });
+  if (await toggle.isVisible()) await toggle.click();
+  await page.getByRole("button", { name: "Requirements & AI", exact: true }).click();
+}
+
+test("@requirement preserves a saved requirement across the workspace routes", async ({ page, baseURL }) => {
+  const requirement = "A signed-in user can change their display name.";
+  await openProjectRequirements(page, baseURL!);
   const input = page.getByRole("textbox", { name: "Requirement", exact: true });
-  await expect(page.getByRole("button", { name: "Analyze", exact: true })).toBeDisabled();
-
+  const project = await page.getByRole("combobox", { name: "Project", exact: true }).inputValue();
   await input.fill(requirement);
-  await page.getByRole("button", { name: "Add details" }).click();
-  await expect(input).toHaveValue(requirement);
-  await expect(page.getByText("Acceptance Criteria (0)")).toBeVisible();
+  await page.getByRole("button", { name: "Save requirement", exact: true }).click();
+  await expect(page.getByRole("status")).toHaveText("Requirement saved to this project.");
 
-  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.goto("/commercial");
+  await page.getByRole("combobox", { name: "Project", exact: true }).selectOption(project);
+  await openRequirementsTab(page);
   await expect(input).toHaveValue(requirement);
 });
 
-test("@provider supports switching AI providers without carrying the previous key", async ({ page }) => {
-  await page.goto("/assistant");
-  const settings = page.getByRole("button", { name: "Portal settings" });
-  await settings.click();
-
-  const provider = page.getByRole("combobox", { name: /Provider/ });
-  const key = page.getByLabel("API key", { exact: true });
+test("@provider clears the temporary key when switching providers", async ({ page, baseURL }) => {
+  await openProjectRequirements(page, baseURL!);
+  await page.getByRole("textbox", { name: "Requirement", exact: true }).fill("The storefront shows its heading.");
+  await page.getByText("AI provider settings", { exact: true }).click();
+  const provider = page.getByRole("combobox", { name: "AI provider", exact: true });
+  await provider.selectOption("gemini");
+  const key = page.getByLabel("AI API key", { exact: true });
   await key.fill("playwright-example-value");
   await provider.selectOption("openai");
   await expect(key).toHaveValue("");
-  await page.getByLabel("Model", { exact: true }).fill("example-model");
-  await page.getByRole("button", { name: "Save Configuration" }).click();
+  await expect(page.getByRole("button", { name: "Generate AI draft", exact: true })).toBeDisabled();
+});
 
-  await page.reload();
-  await settings.click();
-  await expect(provider).toHaveValue("openai");
-  await expect(page.getByLabel("Model", { exact: true })).toHaveValue("example-model");
+test("redirects a signed-in admin from the retired assistant URL", async ({ page }) => {
+  await page.goto("/assistant");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Legacy assistant & roadmap", exact: true })).toHaveCount(0);
 });

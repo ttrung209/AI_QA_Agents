@@ -290,7 +290,6 @@ export function CommercialWorkspace() {
           onClick={()=>select(label)}><Icon size={17}/>{label}</button>)}
       </nav>
       <a className="cq-link" href="/qa-guide.html">Product guide</a>
-      {admin && <a className="cq-link" href="/assistant">Legacy assistant &amp; roadmap</a>}
     </aside>
     <main className="cq-main">
       <header className="cq-top">
@@ -627,18 +626,6 @@ export function CommercialWorkspace() {
           </Panel>
         </>}
 
-        {admin && project && tab==="Projects" && <Panel title="Import this browser's legacy workspace">
-          <p className="cq-muted">Store an administrator-only copy in the selected project. Existing local data stays available in the QA assistant.</p>
-          <div className="cq-toolbar">
-            <Button secondary onClick={()=>{
-              const value=localStorage.getItem("qa_ai_portal_workspace_v1");
-              if (!value) { setError("No legacy workspace was found in this browser.");return; }
-              try { void act("workspace",{snapshot:JSON.parse(value)}).catch(()=>{}); }
-              catch { setError("The browser workspace could not be read."); }
-            }}>Import current draft</Button>
-            <a className="cq-link" href={`${endpoint}workspace-export?project=${project}`}>Export stored copy</a>
-          </div>
-        </Panel>}
         {admin && overview?.history?.length && tab==="Projects" ? <Panel title="Project audit">
           {overview.history.map((item,index)=><div className="cq-row" key={index}><strong>{item.action.replaceAll("_"," ")}</strong><span>{date(item.recorded)}</span></div>)}
         </Panel> : null}

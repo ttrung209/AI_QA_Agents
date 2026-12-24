@@ -50,6 +50,10 @@ try {
   const anonymousAI=await anonymous.request.post(origin+"/api/agents/requirements",{data:{}});
   assert.equal(anonymousAI.status(),403);
   await anonymous.close();
+  const adminLegacy=await desktop.request.get(origin+"/assistant",{maxRedirects:0});
+  assert.equal(adminLegacy.status(),307);
+  assert.equal(new URL(adminLegacy.headers().location,origin).pathname,"/");
+  await expect(admin.getByRole("link",{name:"Legacy assistant & roadmap",exact:true})).toHaveCount(0);
   const csrf=await desktop.request.post(route("demo"),{data:{},headers:{origin:"https://invalid.example"}});
   assert.equal(csrf.status(),403);
 

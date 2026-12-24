@@ -1,6 +1,6 @@
 # Commercial QA workspace
 
-The QA Workspace opens at `/`, with `/commercial` available for existing links and invitations. Administrators can open **Requirements & AI** for the selected project. The legacy assistant and roadmap are available at `/assistant` after administrator sign-in. An administrator can use the configured server provider or enter a temporary Gemini, OpenAI, or OpenRouter key in **AI provider settings**. New requirements are stored per project and can be turned into reviewed API or Playwright suites and suite-specific reports.
+The QA Workspace opens at `/`, with `/commercial` available for existing links and invitations. Administrators can open **Requirements & AI** for the selected project. The retired `/assistant` URL redirects to the workspace. An administrator can use the configured server provider or enter a temporary Gemini, OpenAI, or OpenRouter key in **AI provider settings**. New requirements are stored per project and can be turned into reviewed API or Playwright suites and suite-specific reports.
 
 ## Local start
 
@@ -55,14 +55,13 @@ The QA Workspace requires a persistent Node.js host with a writable SQLite volum
 2. Import a spec or requests and review import warnings. Add credentials as environment-scoped references. Confirm method, assertion, expected status, test data and cleanup before approving. Leave secrets out of docs sent to AI.
 3. Run smoke checks and inspect failed assertions. Approve bugs only after human review. Enable scheduling after the test suite completes reliably.
 4. Review the generated draft, publish it, and create an invite for the customer's own email. Invitation links expire after 24 hours, are single-use and are displayed only to the administrator. Share them through an approved channel.
-5. For migration from the existing assistant, choose a destination project and **Import current draft**. This stores an administrator-only copy and keeps the browser workspace available. Imported demonstrations are never inserted into execution metrics.
 
 ## Data and execution boundaries
 
 - Customer endpoints check both membership and project state. A customer session sees filtered execution results, approved defects and published reports. The commercial screens do not ask customers to provide a GitHub token.
 - Browser suites use reviewed steps or built-in demo scenarios, per-run snapshots and isolated Chromium contexts. Approved staging requests go through the worker's HTTPS transport. The transport pins a checked public DNS address, blocks external redirects, and denies writes unless the origin is a declared sandbox. The worker does not run pasted shell snippets or imported scripts.
 - API case order controls chaining. Header and credential references are resolved in the worker. Test results store approved HTTP metadata and redacted JSON shape. The controlled demo can show synthetic values. Real browser screenshots, videos and traces are deliberately disabled pending a customer-specific artifact redaction policy.
-- Exports from the legacy AI assistant remain available. The legacy GitHub workflow runs checked-in scripts and retains case reports and traces. Commercial runs currently use the persistent worker. Server-side GitHub credentials are optional for the legacy reviewed smoke scripts. Linked remote CI results are not imported into commercial dashboards.
+- The GitHub workflow runs checked-in workspace smoke tests and retains case reports and traces. Project runs use the persistent worker and appear in the workspace.
 - Failed-case reruns work for independent cases. Run a stateful API suite from the start to recreate prerequisites with controlled state. Infrastructure retries are restricted to read-only suites and the synthetic fixture. The worker coalesces missed slots and logs late or invalid schedules in project audit.
 - Launch the interactive loopback storefront with `npm run commercial:demo`. Use `npm run commercial:demo -- --fixed` to compare the repaired version.
 - Commercial API and web case definitions are structured JSON with a form-based API request builder. Postman custom scripts, complex OAuth/multipart file imports, remote OpenAPI references, and automated customer notification are outside this implementation. The advanced QA roadmap tracks follow-up work.
@@ -77,7 +76,7 @@ npm run commercial:verify
 PLAYWRIGHT_CI_STAGING=1 npx playwright test
 ~~~
 
-The commercial verification command starts a fresh local database, builds real results through the local worker and uses an isolated HTTP stand-in for AI. The trace, screenshots and PDF evidence are generated locally. Legacy smoke and commercial tests are separate.
+The commercial verification command starts a fresh local database, builds real results through the local worker and uses an isolated HTTP stand-in for AI. The trace, screenshots and PDF evidence are generated locally. CI smoke tests cover requirement persistence and AI provider switching.
 
 Before first paid use, configure HTTPS, persistent storage, a supervised worker and a restrictive network policy. Verify backup/restore, rotate credentials, exercise each client's authorized environment with read-only cases first, and review the draft/PDF approval path. The local setup has no metered hosting cost. Estimate a 2 GB host, encrypted backups and evidence storage using the selected provider's pricing. AI calls and external CI minutes depend on actual usage.
 
