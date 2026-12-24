@@ -117,7 +117,7 @@
 <body>
   <header class="top shell">
     <span class="brand">QA<span>.AI</span></span>
-    <a class="back" href="https://qaagent.minhstudy.com/">Open QA Workspace</a>
+    <a class="back" href="/">Open QA Workspace</a>
   </header>
   <main class="shell">
     <div class="hero">
@@ -155,7 +155,7 @@
         <span class="arrow" aria-hidden="true">↔</span>
         <div class="node"><h3>Test worker</h3><p>Read schedules and queued jobs, run API or Chromium checks, and record run status and assertions.</p></div>
       </div>
-      <p>Caddy serves HTTPS. Docker Compose runs the web app and worker as separate services on a VPS with a shared persistent volume. Scheduled runs continue after you close the browser.</p>
+      <p>On your Mac, the web app and worker share a local SQLite database and evidence folder. Scheduled runs continue while the worker is running and the Mac is awake. The hosted demo has its own Docker services, data volume and Caddy HTTPS endpoint.</p>
     </section>
 
     <section id="ai">
@@ -175,7 +175,7 @@
         <div><dt>Node.js · SQLite WAL</dt><dd>Background processing and durable state on a shared volume.</dd></div>
         <div><dt>Playwright · Chromium</dt><dd>Web checks with desktop and mobile profiles. Demo Commerce traces let you replay browser actions.</dd></div>
         <div><dt>OpenAPI · Zod · PDFKit</dt><dd>Specification import, structured input validation, and PDF reports.</dd></div>
-        <div><dt>Docker Compose · Caddy</dt><dd>Containerized services and HTTPS on the VPS.</dd></div>
+        <div><dt>Docker Compose · Caddy</dt><dd>Containerized services and HTTPS for the hosted demo.</dd></div>
       </dl>
     </section>
 
@@ -187,7 +187,7 @@
         <div class="info"><h3>Investigate failures with evidence</h3><p>Inspect API responses, failed assertions, and timings. In the demo, download screenshots and traces to replay failures in Chromium.</p></div>
         <div class="info"><h3>Export results by project</h3><p>Review defects and download PDF reports from the personal workspace.</p></div>
       </div>
-      <p class="note"><strong>MVP scope.</strong> The web app, database, and worker share one VPS. Company environments require approval before tests can run. Demo Commerce supports screenshots and traces.</p>
+      <p class="note"><strong>MVP scope.</strong> Your local workspace and the hosted demo each have their own database and worker. Company environments require approval before tests can run. Demo Commerce supports screenshots and traces.</p>
     </section>
 
     <section id="demo">

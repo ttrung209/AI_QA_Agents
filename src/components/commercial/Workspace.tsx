@@ -453,14 +453,14 @@ export function CommercialWorkspace() {
 
         {tab==="Architecture" && <Panel title="How QA.AI works">
           <p>Requirement or document → AI draft → QA review → Playwright or API → report.</p>
-          <p>The web app and execution worker share SQLite on a persistent VPS volume. Caddy serves HTTPS.</p>
+          <p>Local development runs the web app, worker, SQLite and evidence storage on your Mac. The hosted demo uses a separate Docker stack with Caddy for HTTPS.</p>
+          <p>The diagram shows the hosted demo deployment.</p>
           <a href="/qa-guide/system-architecture.png"><img className="cq-architecture" src="/qa-guide/system-architecture.png"
-            alt="QA.AI architecture, test execution, hosting and configuration diagram"/></a>
+            alt="Hosted demo architecture, test execution and configuration diagram"/></a>
         </Panel>}
         {tab==="MCP setup" && <Panel title="Playwright MCP in Codex">
-          <p>Configure MCP in Codex on the machine where you use it. The workspace already runs approved suites through its Playwright worker.</p>
-          <pre className="cq-code">codex mcp add playwright -- npx -y @playwright/mcp@latest{"\n"}codex mcp list</pre>
-          <p>Configuration lives in <code>~/.codex/config.toml</code> or a project-scoped <code>.codex/config.toml</code>. Use authorized local or staging targets.</p>
+          <p>Open the repository as a trusted Codex project and start a new session. <code>.codex/config.toml</code> registers Playwright MCP with an isolated Chrome session.</p>
+          <p>Use <code>$qa-document-test-design</code> for source-backed cases in Codex. MCP inspects browser pages, and the workspace worker runs approved suites.</p>
           <div className="cq-toolbar">
             <a className="cq-link" href="https://learn.chatgpt.com/docs/extend/mcp">Codex MCP documentation</a>
             <a className="cq-link" href="https://github.com/microsoft/playwright-mcp">Playwright MCP documentation</a>

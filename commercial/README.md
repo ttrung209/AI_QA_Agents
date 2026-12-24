@@ -12,16 +12,22 @@ npx playwright install chromium
 cp -n .env.example .env.local
 ~~~
 
-Set `QA_ADMIN_EMAIL`, `QA_ADMIN_PASSWORD` (at least 12 characters), and `QA_PUBLIC_ORIGIN=http://localhost:3000` in `.env.local`. Start two terminals.
+Set `QA_ADMIN_EMAIL` and a unique `QA_ADMIN_PASSWORD` (at least 12 characters) in the ignored `.env.local` for first sign-in. The worker creates the admin only when no admin exists. You can remove the bootstrap credentials from the environment after that.
 
 ~~~sh
-npm run dev
-npm run commercial:worker
+npm run build
+npm run qa:local
 ~~~
 
-Open `http://localhost:3000/` and sign in. The worker initializes SQLite on first start using the versioned SQL migrations under `commercial/migrations/`. An existing admin is preserved when the worker restarts. Archive a project to prevent new runs. The bootstrap password is used only to create the first account. Remove it from the service environment after bootstrap. The desktop and mobile portal can also be tested through a compiled production build.
+Open [QA Workspace](http://127.0.0.1:3210/) and sign in. The launcher binds the web app to loopback and starts the web app and worker together with the same SQLite and artifact paths. Press Ctrl+C to stop both. Use `QA_LOCAL_PORT` to select a different port if needed. The launcher sets the matching origin automatically. For development with hot reload, run Next.js and `npm run commercial:worker` in separate terminals with the same environment and set the matching `QA_PUBLIC_ORIGIN`.
 
-The worker checks persisted schedules and claims queued runs independently of the browser. Keep it running alongside Next.js. SQLite WAL and the queue claim transaction allow the web process and worker to share a disk. This is a single-host design. Give the application a private service account, a persistent local disk, HTTPS and a service supervisor. Back up the database using SQLite's backup method and retain the associated artifact folder with restricted permissions. Test restores before using company project data.
+The local worker runs while the Mac is awake. It checks schedules and claims queued runs independently of the browser. SQLite and run artifacts persist on the Mac. The hosted VPS is a separate Demo Commerce instance.
+
+## Codex setup
+
+Open this repository as a trusted Codex project. The [project configuration](../.codex/config.toml) registers Playwright MCP with an isolated headless Chrome session. On macOS it uses the installed Google Chrome application. Start a new session from the repository after changing MCP configuration. Use `$qa-document-test-design` for source-backed cases with open questions for gaps. Its instructions live under [repository skills](../.agents/skills/qa-document-test-design/SKILL.md).
+
+Use MCP to inspect an authorized browser target. The workspace worker executes reviewed suites independently. The current worker accepts the built-in loopback fixture and approved public HTTPS origins. MCP can inspect local development URLs separately.
 
 ## Configuration
 

@@ -1,5 +1,5 @@
 # QA.AI
-Open **Requirements & AI** in the personal [QA Workspace](https://qaagent.minhstudy.com/) to draft and review tests for the selected project. Use **Skills** to configure document-backed design, or **MCP setup** for Codex and Playwright MCP instructions. Run approved suites in **API Testing** or **Web Automation**, then review results and generate a report. Existing `/commercial` links open the same workspace. The retired `/assistant` URL redirects to `/`.
+Open **Requirements & AI** in the local [QA Workspace](http://127.0.0.1:3210/) to draft and review tests for the selected project. Use **Skills** to configure document-backed design, or **MCP setup** for Codex and Playwright MCP instructions. Run approved suites in **API Testing** or **Web Automation**, then review results and generate a report. Existing `/commercial` links open the same workspace. The retired `/assistant` URL redirects to `/`.
 
 ## AI settings
 
@@ -7,7 +7,7 @@ In **Requirements & AI**, open **AI provider settings**. Choose the server confi
 
 ## Local setup
 
-See the [workspace guide](commercial/README.md) for local sign-in, the worker, Demo Commerce, and production deployment. The [Product Guide](public/qa-guide.html) explains the architecture and workflow.
+Run `npm run build` once, then `npm run qa:local` to start the Workspace and worker on your Mac. See the [workspace guide](commercial/README.md) for first-time setup and demo verification. The [hosted demo](https://qaagent.minhstudy.com/) has its own database and worker. The [Product Guide](public/qa-guide.html) explains the architecture and workflow.
 
 ## Playwright CI
 

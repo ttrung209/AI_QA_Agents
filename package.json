@@ -12,7 +12,8 @@
     "commercial:worker": "node --env-file-if-exists=.env.local --import tsx commercial/worker.ts",
     "commercial:test": "tsx --test commercial/tests/*.test.ts",
     "commercial:verify": "tsx commercial/tests/local.mts",
-    "commercial:demo": "tsx commercial/demo.ts"
+    "commercial:demo": "tsx commercial/demo.ts",
+    "qa:local": "node --env-file-if-exists=.env.local commercial/ops/local.mjs"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",
