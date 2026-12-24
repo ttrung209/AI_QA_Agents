@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { randomBytes, randomUUID } from "node:crypto";
+import { digest } from "../../src/lib/commercial/auth";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
@@ -9,7 +11,6 @@ const origin = process.env.QA_PUBLIC_ORIGIN || "http://127.0.0.1:3212";
 const output = process.env.QA_VERIFY_OUTPUT || "work/commercial-verification";
 const email = process.env.QA_ADMIN_EMAIL || "admin@example.invalid";
 const password = process.env.QA_ADMIN_PASSWORD || "local-fixture-only-Password";
-const customerPassword = "synthetic-customer-Password-007";
 const route = (path: string) => `${origin}/api/commercial/${path}`;
 
 async function post(client:APIRequestContext, action:string, data:unknown = {}, status=200) {
@@ -57,13 +58,9 @@ try {
   const csrf=await desktop.request.post(route("demo"),{data:{},headers:{origin:"https://invalid.example"}});
   assert.equal(csrf.status(),403);
 
-  await admin.getByRole("button",{name:"Customers",exact:true}).click();
-  await admin.getByLabel("Company name").fill("Mercury QA fixture");
-  await admin.getByLabel("Internal notes").fill("Admin-only billing note");
-  await admin.getByRole("button",{name:"Save",exact:true}).click();
-  await expect(admin.getByRole("button",{name:/Mercury QA fixture/})).toBeVisible();
-  const owner=(await read(desktop.request,"session")).customers.find((customer:{name:string})=>customer.name==="Mercury QA fixture");
-  const project=(await post(desktop.request,"project",{customerId:owner.id,name:"Mercury staging",description:"Synthetic tenant",website:"",api:"",status:"active"})).id;
+  await expect(admin.getByRole("button",{name:"Customers",exact:true})).toHaveCount(0);
+  const project=(await post(desktop.request,"project",{name:"Mercury staging",description:"Synthetic project",website:"",api:"",status:"active"})).id;
+  await post(desktop.request,"skills",{projectId:project,skill:"functional"});
   const scope=`project=${project}`;
   assert.equal((await read(desktop.request,"overview?"+scope)).data.readiness,"Insufficient Evidence");
   await post(desktop.request,"environment",{projectId:project,name:"Invalid target",kind:"staging",api:"http://127.0.0.1",website:"",variables:{},allowWrites:false},400);
@@ -80,12 +77,17 @@ try {
 
   const demo=(await post(desktop.request,"demo")).id;
   const data=await read(desktop.request,`overview?project=${demo}`);
+  await post(desktop.request,"skills",{projectId:demo,skill:"functional"});
   const generatedForDemo=await post(desktop.request,"ai-drafts",{projectId:demo,source:"OpenAPI: GET /products returns the synthetic catalog."},generationExpected);
   if (generationExpected===200) {
     await admin.reload();
     await admin.getByLabel("Project",{exact:true}).selectOption(demo);
+    await admin.getByRole("button",{name:"Skills",exact:true}).click();
+    await admin.getByRole("combobox",{name:"Test design skill",exact:true}).selectOption("document-grounded");
+    await admin.getByRole("button",{name:"Save skill",exact:true}).click();
+    await expect(admin.getByRole("status")).toHaveText("Project skill saved.");
     await admin.getByRole("button",{name:"Requirements & AI",exact:true}).click();
-    const requirement="Unified browser requirement: the Demo Commerce storefront shows its heading.";
+    const requirement="Unified browser requirement: Open / and verify the heading Demo Commerce.";
     await admin.getByRole("textbox",{name:"Requirement",exact:true}).fill(requirement);
     await admin.getByRole("button",{name:"Save requirement",exact:true}).click();
     await expect(admin.getByRole("status")).toHaveText("Requirement saved to this project.");
@@ -99,6 +101,8 @@ try {
     await admin.getByRole("combobox",{name:"Draft type",exact:true}).selectOption("web");
     await admin.getByRole("button",{name:"Generate AI draft",exact:true}).click();
     await expect(admin.getByRole("heading",{name:"Web Automation",exact:true})).toBeVisible();
+    await expect(admin.getByText("Source: Open / and verify the heading Demo Commerce.",{exact:true})).toBeVisible();
+    await expect(admin.getByText("The document does not specify a negative case.",{exact:true})).toBeVisible();
     const approval=admin.getByRole("checkbox",{name:"Approve Show storefront heading",exact:true});
     await expect(approval).not.toBeChecked();
     await approval.check();
@@ -122,8 +126,8 @@ try {
   const approved=[...importResult.cases,...(generatedForDemo.cases || [])].map((item:{approved:boolean})=>({...item,approved:true}));
   const importedSuite=await post(desktop.request,"suite",{projectId:demo,name:"Imported product smoke",kind:"api",tag:"smoke",cases:approved});
   const importedRun=await post(desktop.request,"run",{projectId:demo,environmentId:data.environments[0].id,suiteId:importedSuite.id});
-  // The second synthetic tenant gets its own fixture and execution snapshot.
-  write("UPDATE customers SET demo=1 WHERE id=?",owner.id);
+  // Give only the separate test project a synthetic fixture for this verification.
+  write("UPDATE customers SET demo=1 WHERE id=(SELECT customer_id FROM projects WHERE id=?)",project);
   const secondEnv=await post(desktop.request,"environment",{projectId:project,name:"Independent synthetic environment",kind:"staging",api:"",website:"",variables:{},allowWrites:false});
   const secondSuite=await post(desktop.request,"suite",{projectId:project,name:"Independent API suite",kind:"api",tag:"smoke",cases:approved});
   const environment=data.environments[0].id;
@@ -192,65 +196,31 @@ try {
   assert.ok(retry,"Exactly one configured timeout retry was enqueued.");
   assert.equal((await waitForRun(desktop.request,demo,retry.id)).status,"Timed Out");
 
-  const published=(await post(desktop.request,"report",{projectId:demo,title:"Commerce Regression Report",filters:{
+  const report=(await post(desktop.request,"report",{projectId:demo,title:"Commerce Regression Report",filters:{
     from:Date.now()-3_600_000,to:Date.now()+1000,suite,
   }})).id;
-  const draft=(await post(desktop.request,"report",{projectId:demo,title:"Private draft",filters:{from:0,to:Date.now()}})).id;
-  await post(desktop.request,"publish",{projectId:demo,id:published});
+  await post(desktop.request,"invite",{projectId:demo,email:"former-user@example.invalid"},404);
+  await post(desktop.request,"publish",{projectId:demo,id:report},404);
+  const legacyId=randomUUID(),token=randomBytes(32).toString("base64url");
+  write("INSERT INTO users SELECT ?,?,password,'customer' FROM users WHERE role='admin' LIMIT 1",legacyId,"former-user@example.invalid");
+  write("INSERT INTO sessions VALUES (?,?,?)",digest(token),legacyId,now()+60_000);
+  const legacy=await browser.newContext();
+  await legacy.addCookies([{name:"qa_commercial_session",value:token,url:origin}]);
+  await read(legacy.request,"session",401);
+  await read(legacy.request,`report/${report}?project=${demo}`,401);
+  await post(legacy.request,"login",{email:"former-user@example.invalid",password},401);
+  await legacy.close();
 
-  const invite1=await post(desktop.request,"invite",{projectId:demo,email:"stakeholder@example.invalid"});
-  const invite2=await post(desktop.request,"invite",{projectId:project,email:"other@example.invalid"});
-  const customer=await browser.newContext({viewport:{width:390,height:844},reducedMotion:"reduce"});
-  const customerPage=await customer.newPage();
-  await customerPage.goto(`${origin}/commercial#invite=${invite1.token}`);
-  await customerPage.getByLabel("Password",{exact:true}).fill(customerPassword);
-  await customerPage.getByRole("button",{name:"Accept invitation",exact:true}).click();
-  await expect(customerPage.getByRole("heading",{name:"Dashboard",exact:true})).toBeVisible();
-  await expect(customerPage.getByRole("heading",{name:"Not Ready",exact:true})).toBeVisible();
-  await customerPage.screenshot({path:join(output,"customer-dashboard-mobile.png"),fullPage:true});
-  assert.equal(await customerPage.evaluate(()=>document.documentElement.scrollWidth),390);
-  await customerPage.getByRole("button",{name:"Toggle menu"}).click();
-  await customerPage.getByRole("button",{name:"Reports",exact:true}).click();
-  await expect(customerPage.getByRole("link",{name:"Download PDF",exact:true})).toHaveAttribute("href",new RegExp(published));
-
-  await customerPage.goto(origin+"/");
-  await expect(customerPage.getByRole("heading",{name:"Dashboard",exact:true})).toBeVisible();
-  await customerPage.getByRole("button",{name:"Toggle menu"}).click();
-  await expect(customerPage.getByRole("button",{name:"Requirements & AI",exact:true})).toHaveCount(0);
-  await read(customer.request,`requirements?project=${demo}`,403);
-  await post(customer.request,"requirements",{projectId:demo,source:"Customer write attempt"},403);
-  await post(customer.request,"ai-drafts",{projectId:demo,source:"Customer generation attempt"},403);
-  const customerLegacy=await customer.request.get(origin+"/assistant",{maxRedirects:0});
-  assert.equal(customerLegacy.status(),307);
-  const view=await read(customer.request,`overview?project=${demo}`);
-  assert.equal(view.defects.length,1);
-  assert.ok(!JSON.stringify(view).includes("SEEDED_DEFECT"));
-  const customerRun=await read(customer.request,`run/${kickoff.id}?project=${demo}`);
-  assert.ok(!customerRun.results.some((item:{preview?:unknown})=>item.preview));
-  const browserFailure=customerRun.results.find((item:{trace?:string;status:string})=>item.trace && item.status==="failed");
-  assert.equal(browserFailure.status,"failed");
-  const evidence=await customer.request.get(route(`evidence/${kickoff.id}/${browserFailure.trace}?project=${demo}`));
+  const browserFailure=outcome.results.find((item:{trace?:string;status:string})=>item.trace && item.status==="failed");
+  assert.ok(browserFailure);
+  const evidence=await desktop.request.get(route(`evidence/${kickoff.id}/${browserFailure.trace}?project=${demo}`));
   assert.equal(evidence.status(),200);
   assert.equal((await evidence.body()).subarray(0,2).toString(),"PK");
-
-  const pdf=await customer.request.get(route(`report/${published}?project=${demo}`));
+  const pdf=await desktop.request.get(route(`report/${report}?project=${demo}`));
   assert.equal(pdf.status(),200);
   const bytes=await pdf.body();
   assert.equal(bytes.subarray(0,4).toString(),"%PDF");
   await writeFile(join(output,"qa-ai-demo-commerce-report.pdf"),bytes);
-  await read(customer.request,`report/${draft}?project=${demo}&preview=1`,404);
-  await read(customer.request,"overview?"+scope,404);
-  await post(customer.request,"demo",{},403);
-  const other=await browser.newContext();
-  await post(other.request,"accept",{token:invite2.token,password:customerPassword});
-  await read(other.request,`run/${kickoff.id}?project=${demo}`,404);
-  await read(other.request,`report/${published}?project=${demo}&preview=1`,404);
-  assert.equal((await other.request.get(route(`evidence/${kickoff.id}/${browserFailure.trace}?project=${demo}`))).status(),404);
-  await post(other.request,"accept",{token:invite2.token,password:customerPassword},400);
-  await post(other.request,"logout");
-  await read(other.request,"session",401);
-  await post(other.request,"login",{email:"other@example.invalid",password:customerPassword});
-  assert.equal((await read(other.request,"session")).projects.length,1);
 
   await admin.reload();
   await expect(admin.getByRole("heading",{name:"Dashboard",exact:true})).toBeVisible();
@@ -268,9 +238,9 @@ try {
   await admin.getByRole("button",{name:"Test Results",exact:true}).click();
   await expect(admin.getByRole("heading",{name:"Execution history",exact:true})).toBeVisible();
   assert.equal(get<{integrity_check:string}>("PRAGMA integrity_check")?.integrity_check,"ok");
-  assert.equal(get<{user_version:number}>("PRAGMA user_version")?.user_version,3);
+  assert.equal(get<{user_version:number}>("PRAGMA user_version")?.user_version,4);
 
-  console.log(JSON.stringify({result:"passed",run:kickoff.id,scheduledRun:scheduledRun.id,report:published,
+  console.log(JSON.stringify({result:"passed",run:kickoff.id,scheduledRun:scheduledRun.id,report,
     api:outcome.results.filter((item:{profile?:string})=>!item.profile).length,
     chromium:outcome.results.filter((item:{profile?:string})=>item.profile).length,seededFailures:3}));
 } finally {

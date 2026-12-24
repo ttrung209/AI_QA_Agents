@@ -8,6 +8,7 @@ const basicCase = {
   id: z.string().regex(/^[\w-]{1,72}$/),
   name,
   approved: z.boolean().default(false),
+  sourceEvidence: z.string().min(1).max(600).optional(),
 };
 
 export const assertionSchema = z.discriminatedUnion("kind", [

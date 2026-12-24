@@ -12,12 +12,8 @@ async function openProjectRequirements(page: Page, baseURL: string) {
     expect(response.ok()).toBe(true);
     return response.json();
   };
-  const customer = await post("customer", {
-    name: "QA smoke " + randomUUID(), logo: "", contact: "", email: "",
-    country: "", timezone: "UTC", status: "trial", notes: "",
-  });
   const project = await post("project", {
-    customerId: customer.id, name: "Requirements smoke", description: "", website: "", api: "", status: "active",
+    name: "Requirements smoke " + randomUUID(), description: "", website: "", api: "", status: "active",
   });
   await page.goto("/");
   await page.getByRole("combobox", { name: "Project", exact: true }).selectOption(project.id);
@@ -35,7 +31,10 @@ test("@requirement preserves a saved requirement across the workspace routes", a
   await openProjectRequirements(page, baseURL!);
   const input = page.getByRole("textbox", { name: "Requirement", exact: true });
   const project = await page.getByRole("combobox", { name: "Project", exact: true }).inputValue();
-  await input.fill(requirement);
+  await page.getByLabel("Load a text document").setInputFiles({
+    name:"requirements.md",mimeType:"text/markdown",buffer:Buffer.from(requirement),
+  });
+  await expect(input).toHaveValue(requirement);
   await page.getByRole("button", { name: "Save requirement", exact: true }).click();
   await expect(page.getByRole("status")).toHaveText("Requirement saved to this project.");
 
@@ -63,4 +62,13 @@ test("redirects a signed-in admin from the retired assistant URL", async ({ page
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Legacy assistant & roadmap", exact: true })).toHaveCount(0);
+  const toggle=page.getByRole("button",{name:"Toggle menu"});
+  if(await toggle.isVisible()) await toggle.click();
+  await page.getByRole("button",{name:"Architecture",exact:true}).click();
+  const diagram=page.getByRole("img",{name:/QA.AI architecture/});
+  await expect(diagram).toBeVisible();
+  expect(await diagram.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  if(await toggle.isVisible()) await toggle.click();
+  await page.getByRole("button",{name:"MCP setup",exact:true}).click();
+  await expect(page.getByText("Playwright MCP in Codex",{exact:true})).toBeVisible();
 });

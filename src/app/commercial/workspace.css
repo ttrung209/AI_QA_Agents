@@ -78,3 +78,5 @@
  .cq-top { gap:8px; }
  .cq-top .cq-button { padding:7px 9px; }
 }
+
+.cq-architecture { display: block; max-width: 100%; height: auto; margin-top: 14px; }

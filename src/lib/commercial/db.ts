@@ -7,6 +7,7 @@ const migrations = [
   "001-commercial.sql",
   "002-worker-health.sql",
   "003-project-requirements.sql",
+  "004-project-skills.sql",
 ];
 
 const state = globalThis as typeof globalThis & { qaCommercialDb?: DatabaseSync };

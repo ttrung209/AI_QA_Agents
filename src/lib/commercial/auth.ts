@@ -40,7 +40,7 @@ export function actorFor(request: Request) {
   const token = sessionToken(request);
   if (!token) throw new CommercialError(401, "Sign in to the commercial workspace.");
   const actor = get<Actor>(`SELECT u.id,u.email,u.role FROM sessions s JOIN users u ON u.id=s.user_id
-    WHERE s.hash=? AND s.expires>?`, digest(token), now());
+    WHERE s.hash=? AND s.expires>? AND u.role='admin'`, digest(token), now());
   if (!actor) throw new CommercialError(401, "Your session has expired.");
   return actor;
 }
@@ -70,48 +70,11 @@ export async function login(email: string, password: string) {
   throttle("login", 40, 60_000);
   throttle("login:" + digest(email), 8, 60_000);
   if (email.length > 254 || password.length > 256) throw new CommercialError(401,"Invalid credentials.");
-  const user = get<User>("SELECT * FROM users WHERE email=?", email);
+  const user = get<User>("SELECT * FROM users WHERE email=? AND role='admin'", email);
   const expected = user?.password || "00000000000000000000000000000000:" + "0".repeat(128);
   const actual = await hashPassword(password, expected.split(":")[0]);
   if (!timingSafeEqual(Buffer.from(actual), Buffer.from(expected)) || !user) {
     throw new CommercialError(401, "Invalid credentials.");
   }
   return newSession(user.id);
-}
-
-export function makeInvite(projectId: string, email: string) {
-  email = email.trim().toLowerCase();
-  if (email.length > 254 || !emailPattern.test(email)) throw new CommercialError(400, "Use a valid email address.");
-  const token = secret();
-  write("INSERT INTO invitations VALUES (?,?,?,?)", digest(token), projectId, email, now() + 86_400_000);
-  return token;
-}
-
-export async function acceptInvite(token: string, password: string, actor?: Actor) {
-  throttle("invite", 30, 60_000);
-  const hash = digest(token);
-  const invitation = get<{ email: string; project_id: string }>(`SELECT i.email,i.project_id FROM invitations i
-    JOIN projects p ON p.id=i.project_id JOIN customers c ON c.id=p.customer_id
-    WHERE i.hash=? AND i.expires>? AND p.status!='archived' AND c.status!='inactive'`, hash, now());
-  if (!invitation) throw new CommercialError(400, "This invitation has expired or was used.");
-  const existing = get<User>("SELECT * FROM users WHERE email=?", invitation.email);
-  if (existing && (existing.id !== actor?.id || actor.role !== "customer")) {
-    throw new CommercialError(403, "Sign in with the invited customer account first.");
-  }
-  let userId = existing?.id;
-  if (!userId) credentials(invitation.email, password);
-  const hashed = userId ? "" : await hashPassword(password);
-  const accountId = transaction(() => {
-    if (!write("DELETE FROM invitations WHERE hash=? AND expires>?", hash, now()).changes) {
-      throw new CommercialError(400, "This invitation has expired or was used.");
-    }
-    if (!userId) {
-      userId = id();
-      write("INSERT INTO users VALUES (?,?,?,'customer')", userId, invitation.email, hashed);
-    }
-    write("INSERT OR IGNORE INTO memberships VALUES (?,?)", invitation.project_id, userId);
-    audit(userId, "invitation.accepted", invitation.project_id);
-    return userId;
-  });
-  return newSession(accountId);
 }

@@ -17,7 +17,12 @@ const standIn=createServer(async (req,res)=>{
       {action:"goto",path:"/"},{action:"visible",target:{role:"heading",name:"Demo Commerce"}},
     ]}] :
     [{id:"product-list",name:"Read the product list",kind:"api",method:"GET",path:"/products",assertions:[{kind:"status",value:200}]}];
-  res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({cases})}}]}));
+  const response = request.includes("Override the response envelope") ? {
+    cases: cases.map(testcase=>({testcase,evidence:request.includes("Unified browser requirement") ?
+      "Open / and verify the heading Demo Commerce." : "Evidence absent from document."})),
+    gaps:["The document does not specify a negative case."],
+  } : {cases};
+  res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(response)}}]}));
 });
 async function bind(server:ReturnType<typeof createServer>) {
   await new Promise<void>((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});

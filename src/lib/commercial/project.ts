@@ -57,12 +57,18 @@ export function getProject(actor: Actor, projectId: string) {
   }
   return project;
 }
-export function listProjects(actor: Actor) {
-  const fields = "p.id,p.name,p.customer_id,p.status,c.name AS company,c.demo";
-  return actor.role === "admin" ?
-    all(`SELECT ${fields} FROM projects p JOIN customers c ON c.id=p.customer_id ORDER BY c.name,p.name`) :
-    all(`SELECT ${fields} FROM projects p JOIN customers c ON c.id=p.customer_id
-      JOIN memberships m ON m.project_id=p.id WHERE m.user_id=? AND p.status!='archived' AND c.status!='inactive' ORDER BY p.name`,actor.id);
+export function listProjects() {
+  return all(`SELECT p.id,p.name,p.status,c.demo FROM projects p
+    JOIN customers c ON c.id=p.customer_id ORDER BY p.name`);
+}
+
+export function personalProjectOwner() {
+  // The existing owner row keeps project and execution foreign keys compatible.
+  const owner = "00000000-0000-4000-8000-000000000001";
+  write(`INSERT OR IGNORE INTO customers
+    (id,name,logo,contact,email,country,timezone,status,notes,demo)
+    VALUES (?,'Personal workspace','','','','','UTC','active','',0)`,owner);
+  return owner;
 }
 
 export function saveCustomer(data:z.infer<typeof customerSchema>) {

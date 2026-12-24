@@ -1,3 +1,4 @@
+import { readDesignDraft } from "../../src/lib/commercial/design-skills";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { runApi, redact, resolveTarget } from "../../src/lib/commercial/runner";
@@ -55,4 +56,20 @@ test("fails closed for missing credential references and unapproved network targ
     const missing=await runApi(target,environment,{},AbortSignal.timeout(1000),fixture.origin);
     assert.match(missing.message || "",/credential reference is missing/);
   } finally { fixture.close(); }
+});
+
+
+test("document-backed drafts retain exact evidence and withhold unsupported cases", () => {
+  const documented = "GET /products returns HTTP 200.";
+  const testCase = {id:"list",name:"List products",kind:"api",method:"GET",path:"/products",
+    approved:true,assertions:[{kind:"status",value:200}]};
+  const draft = readDesignDraft({
+    cases:[{testcase:testCase,evidence:documented},{testcase:testCase,evidence:"Invented evidence"},
+      {testcase:{...testCase,path:"/undocumented"},evidence:documented}],
+    gaps:["The document does not specify an error response."],
+  },documented,"api","document-grounded");
+  assert.equal(draft.cases.length,1);
+  assert.equal(draft.cases[0].sourceEvidence,documented);
+  assert.equal(draft.cases[0].approved,false);
+  assert.equal(draft.gaps.length,2);
 });

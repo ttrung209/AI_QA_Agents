@@ -1,5 +1,5 @@
 # QA.AI
-Open **Requirements & AI** in the [QA Workspace](https://qaagent.minhstudy.com/) to draft and review tests for the selected project. Run approved suites in **API Testing** or **Web Automation**, then review results and generate a report. Existing `/commercial` links open the same workspace. The retired `/assistant` URL redirects to `/`.
+Open **Requirements & AI** in the personal [QA Workspace](https://qaagent.minhstudy.com/) to draft and review tests for the selected project. Use **Skills** to configure document-backed design, or **MCP setup** for Codex and Playwright MCP instructions. Run approved suites in **API Testing** or **Web Automation**, then review results and generate a report. Existing `/commercial` links open the same workspace. The retired `/assistant` URL redirects to `/`.
 
 ## AI settings
 

@@ -1,17 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Activity, CalendarClock, ClipboardList, FileText, Gauge, Layers3, LogOut, Menu, Plus, Settings2, Sparkles, Users } from "lucide-react";
+import { Activity, BookOpen, CalendarClock, ClipboardList, FileText, Gauge, Layers3, LogOut, Menu, Network, Plug, Plus, Settings2, Sparkles } from "lucide-react";
 import type { Result, TestDefinition } from "@/lib/commercial/definitions";
 import { ApiRequestBuilder } from "./ApiRequestBuilder";
 import type { ReportData } from "@/lib/commercial/report";
 
 type RecordData = Record<string, string | number | boolean | undefined>;
-type Session = { actor: { email:string; role:"admin"|"customer" }; projects:RecordData[]; customers:RecordData[] };
+type Session = { actor: { email:string; role:"admin" }; projects:RecordData[] };
 type Overview = {
   project:RecordData; environments:RecordData[]; suites:RecordData[]; schedules:RecordData[];
   reports:RecordData[]; defects:RecordData[]; data:ReportData;
-  counts?:{activeCustomers:number;activeProjects:number};
+  counts?:{activeProjects:number};
   history?: { action:string;actor:string;recorded:number }[];
 };
 type RunDetail = { id:string; status:string; results:Result[]; error?:string };
@@ -44,17 +44,6 @@ function Field({name,label,value="",type="text",options,required=false}:{name:st
   </select> : type==="textarea" ? <textarea name={name} defaultValue={string(value)} required={required} rows={3}/> :
     <input name={name} type={type} defaultValue={string(value)} required={required}/>}</label>;
 }
-async function logoData(form:FormData) {
-  const file=form.get("logoFile");
-  if (!(file instanceof File) || !file.size) return form.get("logo");
-  if (file.type!=="image/png" || file.size>98_000) throw new Error("Use a PNG logo under 96 KB.");
-  return new Promise<string>((resolve,reject)=>{
-    const reader=new FileReader();
-    reader.onload=()=>resolve(String(reader.result));
-    reader.onerror=()=>reject(new Error("The logo could not be read."));
-    reader.readAsDataURL(file);
-  });
-}
 function Form({children,onSubmit,label="Save"}:{children:ReactNode;onSubmit:(data:FormData)=>Promise<void>;label?:string}) {
   const [busy,setBusy]=useState(false);
   async function submit(event:FormEvent<HTMLFormElement>) {
@@ -68,43 +57,41 @@ function Form({children,onSubmit,label="Save"}:{children:ReactNode;onSubmit:(dat
 }
 
 function Login({onSession}:{onSession:()=>Promise<void>}) {
-  const [invite,setInvite]=useState("");
   const [error,setError]=useState("");
-  useEffect(()=>setInvite(new URLSearchParams(location.hash.slice(1)).get("invite") || ""),[]);
-  return <main className="cq-login"><div className="cq-brand">QA<span>.AI</span></div><Panel title={invite ? "Accept your project invitation" : "Sign in"}>
-    <p>{invite ? "Set a password to activate your account." : "Access your QA workspace and test results."}</p>
+  return <main className="cq-login"><div className="cq-brand">QA<span>.AI</span></div><Panel title="Sign in">
+    <p>Access your personal QA workspace.</p>
     {error && <p className="cq-error" role="alert">{error}</p>}
-    <Form label={invite ? "Accept invitation" : "Sign in"} onSubmit={async (form)=>{
+    <Form label="Sign in" onSubmit={async form=>{
       try {
-        await request(invite ? "accept" : "login",invite ? {token:invite,password:form.get("password")} : Object.fromEntries(form));
-        history.replaceState(null,"",location.pathname);
+        await request("login",Object.fromEntries(form));
         await onSession();
       } catch (failure) { setError((failure as Error).message); }
     }}>
-      {!invite && <Field name="email" label="Email" type="email" required/>}
+      <Field name="email" label="Email" type="email" required/>
       <Field name="password" label="Password" type="password" required/>
     </Form>
-    {invite && <Button secondary onClick={()=>setInvite("")}>Sign in with an existing account</Button>}
   </Panel></main>;
 }
 
 const NAV = [
-  ["Dashboard",Gauge],["Customers",Users],["Projects",Layers3],["Environments",Settings2],
-  ["Requirements & AI",Sparkles],
-  ["API Testing",ClipboardList],["Web Automation",Activity],["Test Results",Activity],
-  ["Schedules",CalendarClock],["Bugs",ClipboardList],["Reports",FileText],
+  ["Dashboard",Gauge],["Projects",Layers3],["Requirements & AI",Sparkles],["Skills",BookOpen],
+  ["Environments",Settings2],["API Testing",ClipboardList],["Web Automation",Activity],
+  ["Schedules",CalendarClock],["Test Results",Activity],["Bugs",ClipboardList],["Reports",FileText],
 ] as const;
-type Tab = typeof NAV[number][0];
-const customerTabs = ["Dashboard","Test Results","Bugs","Reports"];
+const REFERENCE = [["Architecture",Network],["MCP setup",Plug]] as const;
+type Tab = typeof NAV[number][0] | typeof REFERENCE[number][0];
+type DesignSkill = "document-grounded" | "functional";
 const defaultFilters={from:day(-30),to:day(),environment:"",suite:"",kind:""};
 const emptyRequest: TestDefinition={
   id:"api-request",name:"Check endpoint",kind:"api",approved:false,method:"GET",path:"/health",
   assertions:[{kind:"status",value:200}],
 };
 
-function RequirementsEditor({project,onReview}:{project:string;onReview:(kind:"api"|"web",cases:TestDefinition[])=>void}) {
+function RequirementsEditor({project,onReview}:{project:string;onReview:(kind:"api"|"web",cases:TestDefinition[],gaps:string[])=>void}) {
   const [source,setSource]=useState<string|null>(null);
   const [kind,setKind]=useState<"api"|"web">("api");
+  const [skill,setSkill]=useState<DesignSkill>("document-grounded");
+  const [gaps,setGaps]=useState<string[]>([]);
   const [provider,setProvider]=useState("");
   const [apiKey,setApiKey]=useState("");
   const [busy,setBusy]=useState(false);
@@ -115,8 +102,9 @@ function RequirementsEditor({project,onReview}:{project:string;onReview:(kind:"a
   useEffect(()=>{
     mounted.current=true;
     let active=true;
-    request("requirements?"+new URLSearchParams({project})).then(value=>{
-      if (active) setSource(value.source);
+    const query=new URLSearchParams({project});
+    Promise.all([request("requirements?"+query),request("skills?"+query)]).then(([requirement,config])=>{
+      if (active) {setSource(requirement.source);setSkill(config.skill);}
     }).catch(failure=>{ if (active) setError(failure.message); });
     return ()=>{ active=false; mounted.current=false; };
   },[project]);
@@ -126,13 +114,17 @@ function RequirementsEditor({project,onReview}:{project:string;onReview:(kind:"a
     setBusy(true);
     setError("");
     setMessage("");
+    setGaps([]);
     try {
       await request("requirements",{projectId:project,source});
       if (!mounted.current) return;
       if (generate) {
         const credentials:Record<string,string>=provider ? {"x-ai-provider":provider,"x-ai-api-key":apiKey.trim()} : {};
         const result=await request("ai-drafts",{projectId:project,source,kind},credentials);
-        if (mounted.current) onReview(kind,result.cases);
+        if (mounted.current) {
+          if (result.cases.length) onReview(kind,result.cases,result.gaps ?? []);
+          else setGaps(result.gaps ?? []);
+        }
       } else setMessage("Requirement saved to this project.");
     } catch (failure) {
       if (mounted.current) setError((failure as Error).message);
@@ -145,8 +137,23 @@ function RequirementsEditor({project,onReview}:{project:string;onReview:(kind:"a
     <p>Save the requirement to this project, draft functional checks, then review and approve the cases before execution. Omit credentials and sensitive data.</p>
     {error && <p role="alert" className="cq-error">{error}</p>}
     {message && <p role="status" className="cq-muted">{message}</p>}
+    <p className="cq-muted">Skill: {skill==="document-grounded" ? "Document-backed test design" : "Functional draft"}</p>
+    {gaps.length>0 && <ul>{gaps.map((gap,index)=><li key={index}>{gap}</li>)}</ul>}
     {source===null ? (!error && <p>Loading requirement…</p>) : <div className="cq-form">
       <label className="cq-field">Requirement<textarea rows={7} maxLength={24000} value={source} disabled={busy} onChange={event=>setSource(event.target.value)}/></label>
+      <label className="cq-field">Load a text document<input type="file" accept=".txt,.md,text/plain,text/markdown" disabled={busy}
+        onChange={async event=>{
+          const input=event.currentTarget;
+          const file=input.files?.[0];
+          input.value="";
+          if (!file) return;
+          if (file.size>96_000 || !/\.(txt|md)$/i.test(file.name)) { setError("Choose a .txt or .md document under 96 KB."); return; }
+          try {
+            const content=await file.text();
+            if (content.length>24_000) {setError("Use an excerpt of 24,000 characters or fewer.");return;}
+            if (mounted.current) {setSource(content);setError("");setGaps([]);}
+          } catch {if (mounted.current) setError("The document could not be read.");}
+        }}/></label>
       <label className="cq-field">Draft type<select aria-label="Draft type" value={kind} disabled={busy} onChange={event=>setKind(event.target.value==="web" ? "web" : "api")}>
         <option value="api">API checks</option><option value="web">Playwright browser checks</option>
       </select></label>
@@ -170,9 +177,35 @@ function RequirementsEditor({project,onReview}:{project:string;onReview:(kind:"a
   </Panel>;
 }
 
+function SkillsPanel({project}:{project:string}) {
+  const [skill,setSkill]=useState<DesignSkill|null>(null);
+  const [status,setStatus]=useState("");
+  useEffect(()=>{
+    let active=true;
+    request("skills?"+new URLSearchParams({project})).then(result=>{if(active) setSkill(result.skill);})
+      .catch(error=>{if(active) setStatus(error.message);});
+    return ()=>{active=false;};
+  },[project]);
+  return <Panel title="Project test design skills">
+    <p>Choose how AI designs cases for this project. Review each draft before approving a run.</p>
+    {status && <p role="status">{status}</p>}
+    {skill && <Form label="Save skill" onSubmit={async form=>{
+      setStatus("");
+      try {await request("skills",{projectId:project,skill:form.get("skill")});setStatus("Project skill saved.");}
+      catch (error) {setStatus((error as Error).message);}
+    }}>
+      <label className="cq-field">Test design skill<select aria-label="Test design skill" name="skill" defaultValue={skill}>
+        <option value="document-grounded">Document-backed test design</option>
+        <option value="functional">Functional draft</option>
+      </select></label>
+      <p><strong>Document-backed.</strong> Each case requires a verbatim source excerpt. Missing details appear separately instead of becoming cases.</p>
+      <p><strong>Functional draft.</strong> Drafts based on the requirement, with room for QA to refine the details.</p>
+    </Form>}
+  </Panel>;
+}
+
 export function CommercialWorkspace() {
   const [session,setSession]=useState<Session|null>();
-  const [pendingInvite,setPendingInvite]=useState(false);
   const [tab,setTab]=useState<Tab>("Dashboard");
   const [menu,setMenu]=useState(false);
   const [project,setProject]=useState("");
@@ -185,7 +218,7 @@ export function CommercialWorkspace() {
   const [editor,setEditor]=useState<RecordData|null>(null);
   const [draft,setDraft]=useState<string>("");
   const [selectedCases,setSelectedCases]=useState<string[]>([]);
-  const [invite,setInvite]=useState("");
+  const [reviewGaps,setReviewGaps]=useState<string[]>([]);
   const [reportPreview,setReportPreview]=useState<{title:string;data:ReportData}|null>(null);
   const admin=session?.actor.role==="admin";
   let draftCases:TestDefinition[]=[];
@@ -205,7 +238,7 @@ export function CommercialWorkspace() {
     return result;
   },[filter,project]);
 
-  useEffect(()=>{setPendingInvite(Boolean(new URLSearchParams(location.hash.slice(1)).get("invite")));void loadSession();},[loadSession]);
+  useEffect(()=>{void loadSession();},[loadSession]);
   useEffect(()=>{
     if (!project || !session) return;
     let alive=true;
@@ -238,7 +271,7 @@ export function CommercialWorkspace() {
     setMessage("");
     try {
       const result=await request(action,{projectId:project,...(data as object)});
-      const sessionActions=["customer","project","demo"];
+      const sessionActions=["project","demo"];
       if (sessionActions.includes(action)) await loadSession();
       if (project && !sessionActions.includes(action)) setOverview(await request("overview?"+query()));
       setMessage("Saved.");
@@ -246,7 +279,7 @@ export function CommercialWorkspace() {
     } catch (failure) { setError((failure as Error).message); throw failure; }
   };
   function select(next:Tab) {
-    setTab(next);setMenu(false);setEditor(null);setDraft("");setSelectedCases([]);setError("");setMessage("");setInvite("");setReportPreview(null);
+    setTab(next);setMenu(false);setEditor(null);setDraft("");setSelectedCases([]);setError("");setMessage("");setReviewGaps([]);setReportPreview(null);
   }
   function changeProject(value:string) {
     setOverview(null);setProject(value);setOpened("");setRun(null);setFilter(defaultFilters);
@@ -261,10 +294,9 @@ export function CommercialWorkspace() {
   };
 
   if (session===undefined) return <main className="cq-login">Loading workspace…</main>;
-  if (!session || pendingInvite) return <Login onSession={async ()=>{setPendingInvite(false);await loadSession();}}/>;
+  if (!session) return <Login onSession={loadSession}/>;
   const data=overview?.data;
   const projectName=overview?.project.name;
-  const adminTabs=admin ? NAV : NAV.filter(([label])=>customerTabs.includes(label));
   const metrics=data ? [
     ["Cases with results",data.cases],["Tests executed",data.passed+data.failed],["Passed",data.passed],["Failed",data.failed],
     ["Skipped",data.skipped],["Pass rate",data.passRate===null ? "—" : `${data.passRate}%`],["Open critical defects",data.critical],
@@ -286,10 +318,14 @@ export function CommercialWorkspace() {
     <aside className={menu ? "cq-sidebar opened" : "cq-sidebar"}>
       <div className="cq-brand">QA<span>.AI</span></div>
       <nav aria-label="QA Workspace">
-        {adminTabs.map(([label,Icon])=><button type="button" key={label} aria-current={tab===label ? "page" : undefined}
+        {NAV.map(([label,Icon])=><button type="button" key={label} aria-current={tab===label ? "page" : undefined}
           onClick={()=>select(label)}><Icon size={17}/>{label}</button>)}
       </nav>
-      <a className="cq-link" href="/qa-guide.html">Product guide</a>
+      <nav aria-label="Reference">
+        {REFERENCE.map(([label,Icon])=><button type="button" key={label} aria-current={tab===label ? "page" : undefined}
+          onClick={()=>select(label)}><Icon size={17}/>{label}</button>)}
+        <a className="cq-link" href="/qa-guide.html">Product guide</a>
+      </nav>
     </aside>
     <main className="cq-main">
       <header className="cq-top">
@@ -297,7 +333,7 @@ export function CommercialWorkspace() {
         <label className="cq-field cq-switch">Project
           <select aria-label="Project" value={project} onChange={(event)=>changeProject(event.target.value)}>
             {!session.projects.length && <option value="">No projects</option>}
-            {session.projects.map((item)=><option key={string(item.id)} value={string(item.id)}>{item.company} / {item.name}</option>)}
+            {session.projects.map((item)=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}
           </select>
         </label>
         <div className="cq-account"><span>{session.actor.email}</span><Button secondary onClick={()=>void request("logout",{}).then(()=>{setSession(null);changeProject("");})}><LogOut size={16}/> Sign out</Button></div>
@@ -308,7 +344,7 @@ export function CommercialWorkspace() {
         {message && <p role="status" className="cq-muted">{message}</p>}
         {admin && tab==="Dashboard" && <div className="cq-toolbar">
           <Button onClick={()=>void act("demo").then((result)=>changeProject(result.id)).catch(()=>{})}><Plus size={16}/> Open Demo Commerce</Button>
-          {overview?.counts && <span className="cq-muted">{overview.counts.activeCustomers} active customers · {overview.counts.activeProjects} active projects</span>}
+          {overview?.counts && <span className="cq-muted">{overview.counts.activeProjects} active projects</span>}
         </div>}
 
         {tab==="Dashboard" && !data && <Panel title="Project overview"><p className="cq-muted">{project ? "Loading project…" : "Select a project to view quality results."}</p></Panel>}
@@ -363,41 +399,16 @@ export function CommercialWorkspace() {
               </button>)}
             </Panel>
           </div>
-          <Panel title="Published reports">
-            {overview.reports.filter((item)=>item.status==="published").slice(0,5).map(item=><a key={string(item.id)} className="cq-link cq-block" href={reportLink(project,item.id)} target="_blank" rel="noreferrer">{item.title}</a>)}
-            {!overview.reports.some((item)=>item.status==="published") && <p className="cq-muted">No published reports.</p>}
+          <Panel title="Recent reports">
+            {overview.reports.slice(0,5).map(item=><a key={string(item.id)} className="cq-link cq-block" href={reportLink(project,item.id)} target="_blank" rel="noreferrer">{item.title}</a>)}
+            {!overview.reports.length && <p className="cq-muted">No reports yet.</p>}
           </Panel>
         </>}
-
-        {admin && tab==="Customers" && <div className="cq-columns">
-          <Panel title="Customers" control={<Button secondary onClick={()=>setEditor({})}>New customer</Button>}>
-            {session.customers.map((item)=><button type="button" className="cq-row cq-record" key={string(item.id)} onClick={()=>setEditor(item)}><strong>{item.name}</strong><span>{item.status}</span></button>)}
-            {!session.customers.length && <p className="cq-muted">No customers yet.</p>}
-          </Panel>
-          <Panel title={editor?.id ? "Edit customer" : "Create customer"}>
-            <Form key={string(editor?.id)} onSubmit={async (form)=>{const input=Object.fromEntries(form);
-              try { input.logo=String(await logoData(form) || ""); } catch (failure) { setError((failure as Error).message);return; }
-              delete input.logoFile;
-              await act("customer",{...input,id:editor?.id});setEditor(null);}}>
-              <div className="cq-fields">
-                <Field label="Company name" name="name" value={editor?.name} required/>
-                <Field label="Company logo URL or stored PNG" name="logo" value={editor?.logo}/>
-                <label className="cq-field">Upload PNG logo<input name="logoFile" type="file" accept="image/png"/></label>
-                <Field label="Contact person" name="contact" value={editor?.contact}/>
-                <Field label="Contact email" name="email" type="email" value={editor?.email}/>
-                <Field label="Country" name="country" value={editor?.country}/>
-                <Field label="Timezone" name="timezone" value={editor?.timezone || "UTC"} required/>
-                <Field label="Status" name="status" value={editor?.status || "trial"} options={["active","trial","inactive"]}/>
-              </div>
-              <Field label="Internal notes" name="notes" type="textarea" value={editor?.notes}/>
-            </Form>
-          </Panel>
-        </div>}
 
         {admin && tab==="Projects" && <>
           <Panel title="Projects" control={<Button secondary onClick={()=>setEditor({})}>New project</Button>}>
             {session.projects.map((item)=><button type="button" className="cq-row cq-record" key={string(item.id)}
-              onClick={()=>void request(`overview?project=${item.id}`).then((res)=>setEditor(res.project)).catch((err)=>setError(err.message))}><strong>{item.name}</strong><span>{item.company} · {item.status}</span></button>)}
+              onClick={()=>void request(`overview?project=${item.id}`).then((res)=>setEditor(res.project)).catch((err)=>setError(err.message))}><strong>{item.name}</strong><span>{item.status}</span></button>)}
           </Panel>
           <Panel title={editor?.id ? "Edit project" : "Create project"}>
             <Form key={string(editor?.id)} onSubmit={async(form)=>{
@@ -405,7 +416,6 @@ export function CommercialWorkspace() {
               changeProject(result.id);
             }}>
               <div className="cq-fields">
-                <label className="cq-field">Customer<select name="customerId" required defaultValue={string(editor?.customer_id)}>{session.customers.map((item)=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}</select></label>
                 <Field label="Project name" name="name" value={editor?.name} required/>
                 <Field label="Website URL" name="website" value={editor?.website}/>
                 <Field label="API base URL" name="api" value={editor?.api}/>
@@ -416,13 +426,6 @@ export function CommercialWorkspace() {
               <Field label="OpenAPI or Swagger specification" name="specification" type="textarea" value={editor?.specification}/>
             </Form>
           </Panel>
-          {project && <Panel title="Invite a customer to the selected project">
-            {invite && <label className="cq-field">One-time invite link<input readOnly value={invite} onFocus={(event)=>event.target.select()}/></label>}
-            <Form label="Create invite link" onSubmit={async(form)=>{
-              const result=await act("invite",{email:form.get("email")});
-              setInvite(`${location.origin}/#invite=${result.token}`);
-            }}><Field label="Customer email" name="email" type="email" required/></Form>
-          </Panel>}
         </>}
 
         {admin && tab==="Environments" && project && <div className="cq-columns">
@@ -448,10 +451,29 @@ export function CommercialWorkspace() {
           </Panel>
         </div>}
 
+        {tab==="Architecture" && <Panel title="How QA.AI works">
+          <p>Requirement or document → AI draft → QA review → Playwright or API → report.</p>
+          <p>The web app and execution worker share SQLite on a persistent VPS volume. Caddy serves HTTPS.</p>
+          <a href="/qa-guide/system-architecture.png"><img className="cq-architecture" src="/qa-guide/system-architecture.png"
+            alt="QA.AI architecture, test execution, hosting and configuration diagram"/></a>
+        </Panel>}
+        {tab==="MCP setup" && <Panel title="Playwright MCP in Codex">
+          <p>Configure MCP in Codex on the machine where you use it. The workspace already runs approved suites through its Playwright worker.</p>
+          <pre className="cq-code">codex mcp add playwright -- npx -y @playwright/mcp@latest{"\n"}codex mcp list</pre>
+          <p>Configuration lives in <code>~/.codex/config.toml</code> or a project-scoped <code>.codex/config.toml</code>. Use authorized local or staging targets.</p>
+          <div className="cq-toolbar">
+            <a className="cq-link" href="https://learn.chatgpt.com/docs/extend/mcp">Codex MCP documentation</a>
+            <a className="cq-link" href="https://github.com/microsoft/playwright-mcp">Playwright MCP documentation</a>
+          </div>
+        </Panel>}
+        {tab==="Skills" && (project ? <SkillsPanel key={project} project={project}/> :
+          <Panel title="Select a project"><p>Select a project to manage its test design skill.</p></Panel>)}
+
         {admin && tab==="Requirements & AI" && (project
-          ? <RequirementsEditor key={project} project={project} onReview={(kind,cases)=>{
+          ? <RequirementsEditor key={project} project={project} onReview={(kind,cases,gaps)=>{
             select(kind==="api" ? "API Testing" : "Web Automation");
             setDraft(JSON.stringify(cases,null,2));
+            setReviewGaps(gaps);
             setMessage("Review the draft and approve each case you want to run.");
           }}/>
           : <Panel title="Select a project"><p>Create or select a project to save requirements and generate drafts.</p></Panel>)}
@@ -473,16 +495,22 @@ export function CommercialWorkspace() {
             </Form>
           </Panel>}
           {draft && <Panel title="Review and edit test definitions">
+            {reviewGaps.length>0 && <details open><summary>Missing details in the source</summary><ul>
+              {reviewGaps.map((gap,index)=><li key={index}>{gap}</li>)}
+            </ul></details>}
             {tab==="API Testing" && <ApiRequestBuilder cases={draftCases} onChange={(cases)=>setDraft(JSON.stringify(cases,null,2))}/>}
             {draftCases.length > 0 && <fieldset className="cq-choices">
               <legend>Approve cases for execution</legend>
-              {draftCases.map((test,index)=><label className="cq-check" key={index}>
-                <input type="checkbox" checked={test?.approved===true} disabled={!test || typeof test!=="object"} onChange={event=>{
-                  const checked=event.target.checked;
-                  setDraft(JSON.stringify(draftCases.map((item,position)=>position===index ? {...item,approved:checked} : item),null,2));
-                }}/>
-                <span>Approve {typeof test?.name==="string" && test.name ? test.name : `case ${index+1}`}</span>
-              </label>)}
+              {draftCases.map((test,index)=><div key={index}>
+                <label className="cq-check">
+                  <input type="checkbox" checked={test?.approved===true} disabled={!test || typeof test!=="object"} onChange={event=>{
+                    const checked=event.target.checked;
+                    setDraft(JSON.stringify(draftCases.map((item,position)=>position===index ? {...item,approved:checked} : item),null,2));
+                  }}/>
+                  <span>Approve {typeof test?.name==="string" && test.name ? test.name : `case ${index+1}`}</span>
+                </label>
+                {typeof test?.sourceEvidence==="string" && <small className="cq-muted">Source: {test.sourceEvidence}</small>}
+              </div>)}
             </fieldset>}
             <Form key={string(editor?.id)} label="Save suite" onSubmit={async(form)=>{
               let cases:TestDefinition[];
@@ -581,7 +609,7 @@ export function CommercialWorkspace() {
                 <Field label="Classification" name="classification" options={["application defect","automation defect","environment issue","test data issue","network issue","unknown"]} value={item.classification}/>
                 <Field label="Status" name="status" options={["open","closed"]} value={item.status}/>
               </div>
-              <label className="cq-check"><input type="checkbox" name="approved" defaultChecked={Boolean(item.approved)}/> Approve for customer visibility</label>
+              <label className="cq-check"><input type="checkbox" name="approved" defaultChecked={Boolean(item.approved)}/> Confirm defect</label>
             </Form>}
           </details>)}
         </Panel>}
@@ -615,12 +643,11 @@ export function CommercialWorkspace() {
           <Panel title="Report history">
             {!overview?.reports.length && <p className="cq-muted">No available reports.</p>}
             {overview?.reports.map((item)=><div className="cq-row" key={string(item.id)}>
-              <div><strong>{item.title}</strong><p className="cq-muted">{date(item.created)} · {item.status}</p></div>
+              <div><strong>{item.title}</strong><p className="cq-muted">{date(item.created)}</p></div>
               <div className="cq-toolbar">
                 <button className="cq-link" type="button" onClick={()=>void request(`report/${item.id}?project=${project}&preview=1`).then(setReportPreview).catch(err=>setError(err.message))}>Preview</button>
                 <a className="cq-link" href={reportLink(project,item.id)} target="_blank" rel="noreferrer" download>Download PDF</a>
                 {admin && <Button secondary onClick={()=>void act("regenerate",{id:item.id}).catch(()=>{})}>Regenerate</Button>}
-                {admin && item.status==="draft" && <Button secondary onClick={()=>{if (window.confirm("Publish this report to assigned customers?")) void act("publish",{id:item.id}).catch(()=>{});}}>Publish</Button>}
               </div>
             </div>)}
           </Panel>
@@ -629,7 +656,7 @@ export function CommercialWorkspace() {
         {admin && overview?.history?.length && tab==="Projects" ? <Panel title="Project audit">
           {overview.history.map((item,index)=><div className="cq-row" key={index}><strong>{item.action.replaceAll("_"," ")}</strong><span>{date(item.recorded)}</span></div>)}
         </Panel> : null}
-        {admin && !project && !["Dashboard","Customers","Projects"].includes(tab) && <Panel title="Select a project"><p>Create a customer and project to continue.</p></Panel>}
+        {admin && !project && !["Dashboard","Projects","Architecture","MCP setup","Skills","Requirements & AI"].includes(tab) && <Panel title="Select a project"><p>Create a project to continue.</p></Panel>}
       </div>
     </main>
   </div>;
