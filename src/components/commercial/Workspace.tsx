@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Activity, BookOpen, CalendarClock, ClipboardList, FileText, Gauge, Layers3, LogOut, Menu, Network, Plug, Plus, Settings2, Sparkles } from "lucide-react";
+import { Activity, BookOpen, CalendarClock, ClipboardList, FileText, FlaskConical, Gauge, Layers3, LogOut, Menu, Network, Plug, Plus, Settings2 } from "lucide-react";
 import type { Result, TestDefinition } from "@/lib/commercial/definitions";
 import { ApiRequestBuilder } from "./ApiRequestBuilder";
 import type { ReportData } from "@/lib/commercial/report";
@@ -11,7 +11,6 @@ type Session = { actor: { email:string; role:"admin" }; projects:RecordData[] };
 type Overview = {
   project:RecordData; environments:RecordData[]; suites:RecordData[]; schedules:RecordData[];
   reports:RecordData[]; defects:RecordData[]; data:ReportData;
-  counts?:{activeProjects:number};
   history?: { action:string;actor:string;recorded:number }[];
 };
 type RunDetail = { id:string; status:string; results:Result[]; error?:string };
@@ -59,7 +58,6 @@ function Form({children,onSubmit,label="Save"}:{children:ReactNode;onSubmit:(dat
 function Login({onSession}:{onSession:()=>Promise<void>}) {
   const [error,setError]=useState("");
   return <main className="cq-login"><div className="cq-brand">QA<span>.AI</span></div><Panel title="Sign in">
-    <p>Access your personal QA workspace.</p>
     {error && <p className="cq-error" role="alert">{error}</p>}
     <Form label="Sign in" onSubmit={async form=>{
       try {
@@ -74,12 +72,15 @@ function Login({onSession}:{onSession:()=>Promise<void>}) {
 }
 
 const NAV = [
-  ["Dashboard",Gauge],["Projects",Layers3],["Requirements & AI",Sparkles],["Skills",BookOpen],
-  ["Environments",Settings2],["API Testing",ClipboardList],["Web Automation",Activity],
-  ["Schedules",CalendarClock],["Test Results",Activity],["Bugs",ClipboardList],["Reports",FileText],
+  ["Overview","Overview",Gauge],["Requirements","Requirements & AI",ClipboardList],
+  ["Tests","Web Automation",FlaskConical],["Results","Test Results",Activity],["Reports","Reports",FileText],
 ] as const;
-const REFERENCE = [["Architecture",Network],["MCP setup",Plug]] as const;
-type Tab = typeof NAV[number][0] | typeof REFERENCE[number][0];
+const TOOLS = [
+  ["Projects",Layers3],["Environments",Settings2],["Skills",BookOpen],["Schedules",CalendarClock],
+  ["Bugs",ClipboardList],["Architecture",Network],["MCP setup",Plug],
+] as const;
+type Tab = typeof NAV[number][1] | typeof TOOLS[number][0] | "API Testing";
+const isTests = (tab:Tab) => tab==="API Testing" || tab==="Web Automation";
 type DesignSkill = "document-grounded" | "functional";
 const defaultFilters={from:day(-30),to:day(),environment:"",suite:"",kind:""};
 const emptyRequest: TestDefinition={
@@ -133,15 +134,14 @@ function RequirementsEditor({project,onReview}:{project:string;onReview:(kind:"a
     }
   }
 
-  return <Panel title="Draft tests from a project requirement">
-    <p>Save the requirement to this project, draft functional checks, then review and approve the cases before execution. Omit credentials and sensitive data.</p>
+  return <Panel title="Draft tests">
     {error && <p role="alert" className="cq-error">{error}</p>}
     {message && <p role="status" className="cq-muted">{message}</p>}
     <p className="cq-muted">Skill: {skill==="document-grounded" ? "Document-backed test design" : "Functional draft"}</p>
     {gaps.length>0 && <ul>{gaps.map((gap,index)=><li key={index}>{gap}</li>)}</ul>}
     {source===null ? (!error && <p>Loading requirement…</p>) : <div className="cq-form">
-      <label className="cq-field">Requirement<textarea rows={7} maxLength={24000} value={source} disabled={busy} onChange={event=>setSource(event.target.value)}/></label>
-      <label className="cq-field">Load a text document<input type="file" accept=".txt,.md,text/plain,text/markdown" disabled={busy}
+      <label className="cq-field">Requirement<textarea rows={7} placeholder="Paste the requirement or acceptance criteria…" maxLength={24000} value={source} disabled={busy} onChange={event=>setSource(event.target.value)}/></label>
+      <details className="cq-options"><summary>Upload a document</summary><label className="cq-field">Load a text document<input type="file" accept=".txt,.md,text/plain,text/markdown" disabled={busy}
         onChange={async event=>{
           const input=event.currentTarget;
           const file=input.files?.[0];
@@ -153,11 +153,11 @@ function RequirementsEditor({project,onReview}:{project:string;onReview:(kind:"a
             if (content.length>24_000) {setError("Use an excerpt of 24,000 characters or fewer.");return;}
             if (mounted.current) {setSource(content);setError("");setGaps([]);}
           } catch {if (mounted.current) setError("The document could not be read.");}
-        }}/></label>
+        }}/></label></details>
       <label className="cq-field">Draft type<select aria-label="Draft type" value={kind} disabled={busy} onChange={event=>setKind(event.target.value==="web" ? "web" : "api")}>
         <option value="api">API checks</option><option value="web">Playwright browser checks</option>
       </select></label>
-      <details>
+      <details className="cq-options">
         <summary>AI provider settings</summary>
         <div className="cq-fields">
           <label className="cq-field">AI provider<select aria-label="AI provider" value={provider} disabled={busy} onChange={event=>{setProvider(event.target.value);setApiKey("");}}>
@@ -206,7 +206,7 @@ function SkillsPanel({project}:{project:string}) {
 
 export function CommercialWorkspace() {
   const [session,setSession]=useState<Session|null>();
-  const [tab,setTab]=useState<Tab>("Dashboard");
+  const [tab,setTab]=useState<Tab>("Overview");
   const [menu,setMenu]=useState(false);
   const [project,setProject]=useState("");
   const [overview,setOverview]=useState<Overview|null>(null);
@@ -283,7 +283,7 @@ export function CommercialWorkspace() {
   }
   function changeProject(value:string) {
     setOverview(null);setProject(value);setOpened("");setRun(null);setFilter(defaultFilters);
-    select("Dashboard");
+    select("Overview");
   }
   function openRun(id:string) { setOpened(id);setRun(null);select("Test Results"); }
   const idOf=(form:FormData,name:string)=>string(form.get(name));
@@ -296,113 +296,74 @@ export function CommercialWorkspace() {
   if (session===undefined) return <main className="cq-login">Loading workspace…</main>;
   if (!session) return <Login onSession={loadSession}/>;
   const data=overview?.data;
-  const projectName=overview?.project.name;
-  const metrics=data ? [
-    ["Cases with results",data.cases],["Tests executed",data.passed+data.failed],["Passed",data.passed],["Failed",data.failed],
-    ["Skipped",data.skipped],["Pass rate",data.passRate===null ? "—" : `${data.passRate}%`],["Open critical defects",data.critical],
-    ["Last execution",date(data.runs[0]?.created)],["Next execution",date(overview?.schedules.find((item)=>item.enabled===1)?.next_at)],
-  ] : [];
+  const suiteKind=tab==="API Testing" ? "api" : "web";
+  const suites=overview?.suites.filter(item=>item.kind===suiteKind || item.kind==="both") ?? [];
+  const activeNav=isTests(tab) ? "Web Automation" : tab;
+  const heading=isTests(tab) ? "Tests" : NAV.find(([,key])=>key===tab)?.[0] ?? tab;
   const beginRun=()=>{
-    if (!overview?.suites.length || !overview.environments.length) return <p className="cq-muted">Add an environment and an approved test suite to start a run.</p>;
+    if (!overview?.environments.length) return <Button secondary onClick={()=>select("Environments")}>Set up an environment</Button>;
+    if (!suites.length) return <p className="cq-muted">Add a test suite below to start a run.</p>;
     return <Form label={selectedCases.length ? "Run selected cases" : "Run suite"} onSubmit={(form)=>runForm(form,selectedCases)}>
       <div className="cq-fields">
         <label className="cq-field">Environment<select name="environment">{overview.environments.map((item)=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}</select></label>
-        <label className="cq-field">Test suite<select aria-label="Test suite" key={string(editor?.id)} name="suite" defaultValue={string(editor?.id)} onChange={()=>setSelectedCases([])}>{overview.suites.map((item)=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}</select></label>
-        <Field label="Browser profiles" name="profiles" options={["both","desktop","mobile"]} value="both"/>
+        <label className="cq-field">Test suite<select aria-label="Test suite" key={string(editor?.id)} name="suite" defaultValue={string(editor?.id)} onChange={()=>setSelectedCases([])}>{suites.map((item)=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}</select></label>
       </div>
+      <details className="cq-options"><summary>Browser profiles</summary>
+        <Field label="Profiles" name="profiles" options={["both","desktop","mobile"]} value="both"/>
+      </details>
       {selectedCases.length>0 && <p>{selectedCases.length} cases selected <button type="button" className="cq-link" onClick={()=>setSelectedCases([])}>Clear selection</button></p>}
     </Form>;
   };
 
   return <div className="cq-shell">
-    <aside className={menu ? "cq-sidebar opened" : "cq-sidebar"}>
+    <aside id="qa-navigation" className={menu ? "cq-sidebar opened" : "cq-sidebar"}>
       <div className="cq-brand">QA<span>.AI</span></div>
       <nav aria-label="QA Workspace">
-        {NAV.map(([label,Icon])=><button type="button" key={label} aria-current={tab===label ? "page" : undefined}
-          onClick={()=>select(label)}><Icon size={17}/>{label}</button>)}
+        {NAV.map(([label,key,Icon])=><button type="button" key={key} aria-current={activeNav===key ? "page" : undefined}
+          onClick={()=>{if (activeNav===key) setMenu(false); else select(key);}}><Icon size={17}/>{label}</button>)}
       </nav>
-      <nav aria-label="Reference">
-        {REFERENCE.map(([label,Icon])=><button type="button" key={label} aria-current={tab===label ? "page" : undefined}
-          onClick={()=>select(label)}><Icon size={17}/>{label}</button>)}
-        <a className="cq-link" href="/qa-guide.html">Product guide</a>
-      </nav>
+      <details className="cq-sidebar-tools">
+        <summary>Settings & tools</summary>
+        <nav aria-label="Settings & tools">
+          {TOOLS.map(([label,Icon])=><button type="button" key={label} aria-current={tab===label ? "page" : undefined}
+            onClick={()=>select(label)}><Icon size={16}/>{label}</button>)}
+          <a className="cq-link" href="/qa-guide.html">Product guide</a>
+        </nav>
+      </details>
     </aside>
     <main className="cq-main">
       <header className="cq-top">
-        <button type="button" className="cq-menu cq-button secondary" aria-label="Toggle menu" aria-expanded={menu} onClick={()=>setMenu(!menu)}><Menu size={18}/></button>
+        <button type="button" className="cq-menu cq-button secondary" aria-label="Toggle menu" aria-expanded={menu} aria-controls="qa-navigation" onClick={()=>setMenu(!menu)}><Menu size={18}/></button>
         <label className="cq-field cq-switch">Project
           <select aria-label="Project" value={project} onChange={(event)=>changeProject(event.target.value)}>
             {!session.projects.length && <option value="">No projects</option>}
             {session.projects.map((item)=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}
           </select>
         </label>
-        <div className="cq-account"><span>{session.actor.email}</span><Button secondary onClick={()=>void request("logout",{}).then(()=>{setSession(null);changeProject("");})}><LogOut size={16}/> Sign out</Button></div>
+        <div className="cq-account"><Button secondary onClick={()=>void request("logout",{}).then(()=>{setSession(null);changeProject("");})}><LogOut size={16}/> Sign out</Button></div>
       </header>
       <div className="cq-content">
-        <div className="cq-heading"><h1>{tab}</h1>{Boolean(overview?.project.demo) && <span className="cq-pill">Synthetic demo</span>}</div>
+        <div className="cq-heading"><h1>{heading}</h1>{Boolean(overview?.project.demo) && <span className="cq-pill">Demo data</span>}</div>
         {error && <p role="alert" className="cq-error">{error}</p>}
         {message && <p role="status" className="cq-muted">{message}</p>}
-        {admin && tab==="Dashboard" && <div className="cq-toolbar">
-          <Button onClick={()=>void act("demo").then((result)=>changeProject(result.id)).catch(()=>{})}><Plus size={16}/> Open Demo Commerce</Button>
-          {overview?.counts && <span className="cq-muted">{overview.counts.activeProjects} active projects</span>}
-        </div>}
-
-        {tab==="Dashboard" && !data && <Panel title="Project overview"><p className="cq-muted">{project ? "Loading project…" : "Select a project to view quality results."}</p></Panel>}
-        {tab==="Dashboard" && overview && data && <>
-          <form className="cq-panel cq-filter" onSubmit={(event)=>{
-            event.preventDefault();const form=new FormData(event.currentTarget);
-            const range=idOf(form,"range");
-            setFilter({from:range==="custom" ? idOf(form,"from") : day(-Number(range)),to:range==="custom" ? idOf(form,"to") : day(),
-              environment:idOf(form,"environment"),suite:idOf(form,"suite"),kind:idOf(form,"kind")});
-          }}>
-            <Field label="Period" name="range" options={["7","30","90","custom"]} value="30"/>
-            <Field label="From" name="from" type="date" value={filter.from} required/>
-            <Field label="Through" name="to" type="date" value={filter.to} required/>
-            <label className="cq-field">Environment<select name="environment" defaultValue={filter.environment}><option value="">All environments</option>{overview.environments.map((item)=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}</select></label>
-            <label className="cq-field">Suite<select name="suite" defaultValue={filter.suite}><option value="">All suites</option>{overview.suites.map((item)=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}</select></label>
-            <label className="cq-field">Type<select name="kind" defaultValue={filter.kind}><option value="">API and web</option><option value="api">API</option><option value="web">Web</option></select></label>
-            <Button secondary>Apply filters</Button>
-          </form>
-          <section className="cq-readiness"><p className="cq-eyebrow">{projectName}</p><h2>{data.readiness}</h2><p>{data.explanation}</p></section>
-          <div className="cq-metrics">{metrics.map(([title,number])=><button type="button" onClick={()=>select(title==="Open critical defects" ? "Bugs" : "Test Results")} key={title}><span>{title}</span><strong>{number}</strong></button>)}</div>
-          <div className="cq-columns">
-            <Panel title="Execution trends">
-              {data.runs.length ? [...data.runs].reverse().slice(-8).map((item)=>{
-                const total=item.counts.passed+item.counts.failed;
-                return <button type="button" className="cq-trend" key={item.id} onClick={()=>openRun(item.id)}>
-                  <span>{date(item.created)}</span><meter min={0} max={1} value={total ? item.counts.passed/total : 0}/><span>{total ? `${Math.round(item.counts.passed/total*100)}%` : "—"}</span></button>;
-              }):<p className="cq-muted">No real executions match this date range.</p>}
-            </Panel>
-            <Panel title="API and web results">
-              {(["api","web"] as const).map((kind)=>{
-                const group=data.results.filter((item)=>item.kind===kind);
-                return <div key={kind} className="cq-row"><strong>{kind.toUpperCase()}</strong><span>{group.filter((item)=>item.status==="passed").length} passed · {group.filter((item)=>item.status==="failed").length} failed</span></div>;
-              })}
-            </Panel>
-          </div>
-          <div className="cq-columns">
-            <Panel title="Recent failures">{data.results.filter((item)=>item.status==="failed").slice(0,6).map((item)=><button className="cq-link cq-block" type="button" key={item.runId+item.id+item.profile} onClick={()=>openRun(item.runId)}>{item.name}</button>)}
-              {!data.failed && <p className="cq-muted">No failed cases in scope.</p>}</Panel>
-            <Panel title="Upcoming schedules">{overview.schedules.filter((item)=>item.enabled===1).slice(0,5).map((item)=><div className="cq-row" key={string(item.id)}><span>{item.name}</span><span>{date(item.next_at)}</span></div>)}
-              {!overview.schedules.some((item)=>item.enabled===1) && <p className="cq-muted">No enabled schedule.</p>}</Panel>
-          </div>
-          <div className="cq-columns">
-            <Panel title="Execution duration">
-              {data.runs.filter((item)=>item.started && item.finished).slice(0,6).map((item)=><button key={item.id} type="button" className="cq-row cq-record" onClick={()=>openRun(item.id)}>
-                <span>{date(item.created)}</span><strong>{(((item.finished || 0)-(item.started || 0))/1000).toFixed(1)} s</strong>
-              </button>)}
-              {!data.runs.some((item)=>item.started && item.finished) && <p className="cq-muted">No completed durations.</p>}
-            </Panel>
-            <Panel title="Open defects by severity">
-              {["critical","high","medium","low"].map((level)=><button className="cq-row cq-record" type="button" key={level} onClick={()=>select("Bugs")}>
-                <span className="capitalize">{level}</span><strong>{data.defects.filter((item)=>item.severity===level&&item.status==="open").length}</strong>
-              </button>)}
-            </Panel>
-          </div>
-          <Panel title="Recent reports">
-            {overview.reports.slice(0,5).map(item=><a key={string(item.id)} className="cq-link cq-block" href={reportLink(project,item.id)} target="_blank" rel="noreferrer">{item.title}</a>)}
-            {!overview.reports.length && <p className="cq-muted">No reports yet.</p>}
+        {tab==="Overview" && <>
+          <Panel title={string(overview?.project.name) || "QA Workspace"}>
+            <div className="cq-toolbar">
+              {project
+                ? <Button onClick={()=>select("Requirements & AI")}>Open requirements</Button>
+                : <Button onClick={()=>select("Projects")}><Plus size={16}/> Create project</Button>}
+              {!overview?.project.demo && <Button secondary={Boolean(project)} onClick={()=>void act("demo").then(result=>changeProject(result.id)).catch(()=>{})}>Open Demo Commerce</Button>}
+            </div>
           </Panel>
+          {data && <>
+            <section className="cq-readiness"><h2>{data.readiness}</h2><p>{data.explanation}</p></section>
+            <Panel title="Recent runs" control={<button className="cq-link" type="button" onClick={()=>select("Test Results")}>View results</button>}>
+              {!data.runs.length && <p className="cq-muted">No runs yet.</p>}
+              {data.runs.slice(0,5).map(item=><button className="cq-row cq-record" type="button" key={item.id} onClick={()=>openRun(item.id)}>
+                <span>{date(item.created)} · {item.kind.toUpperCase()}</span><strong>{item.status}</strong>
+              </button>)}
+            </Panel>
+          </>}
         </>}
 
         {admin && tab==="Projects" && <>
@@ -476,14 +437,20 @@ export function CommercialWorkspace() {
             setReviewGaps(gaps);
             setMessage("Review the draft and approve each case you want to run.");
           }}/>
-          : <Panel title="Select a project"><p>Create or select a project to save requirements and generate drafts.</p></Panel>)}
+          : <Panel title="Choose a project"><Button onClick={()=>select("Projects")}>Open projects</Button></Panel>)}
 
-        {admin && (tab==="API Testing" || tab==="Web Automation") && project && <>
-          <Panel title="Test suites" control={<Button secondary onClick={()=>{setEditor(null);setSelectedCases([]);setDraft(JSON.stringify(tab==="API Testing" ? [emptyRequest] : [{id:"web-home",name:"Show home heading",kind:"web",approved:false,steps:[{action:"goto",path:"/"},{action:"visible",target:{role:"heading",name:"Welcome"}}]}],null,2));}}>New suite</Button>}>
-            {overview?.suites.filter((item)=>["both",tab==="API Testing" ? "api" : "web"].includes(string(item.kind))).map((item)=><button className="cq-row cq-record" key={string(item.id)} type="button"
+        {isTests(tab) && <div className="cq-switcher" role="group" aria-label="Test type">
+          <button type="button" aria-pressed={tab==="Web Automation"} onClick={()=>{if (tab!=="Web Automation") select("Web Automation");}}>Browser</button>
+          <button type="button" aria-pressed={tab==="API Testing"} onClick={()=>{if (tab!=="API Testing") select("API Testing");}}>API</button>
+        </div>}
+        {admin && isTests(tab) && project && <>
+          {!draft && <Panel title="Run tests">{beginRun()}</Panel>}
+          {!draft && <Panel title="Test suites" control={<Button secondary onClick={()=>{setEditor(null);setSelectedCases([]);setDraft(JSON.stringify(tab==="API Testing" ? [emptyRequest] : [{id:"web-home",name:"Show home heading",kind:"web",approved:false,steps:[{action:"goto",path:"/"},{action:"visible",target:{role:"heading",name:"Welcome"}}]}],null,2));}}>New suite</Button>}>
+            {suites.map((item)=><button className="cq-row cq-record" key={string(item.id)} type="button"
               onClick={()=>{setEditor(item);setSelectedCases([]);setDraft(JSON.stringify(decode(item.cases),null,2));}}><strong>{item.name}</strong><span>{item.tag} · {item.kind}</span></button>)}
-          </Panel>
-          {tab==="API Testing" && <Panel title="Import API requests">
+            {!suites.length && <p className="cq-muted">No suites yet. Start with a requirement or create a suite here.</p>}
+          </Panel>}
+          {!draft && tab==="API Testing" && <details className="cq-panel cq-options"><summary>Import API requests</summary>
             <Form label="Load drafts" onSubmit={async(form)=>{
               const input=Object.fromEntries(form);
               const result=await act("import",input);
@@ -493,12 +460,11 @@ export function CommercialWorkspace() {
               <Field name="format" label="Source format" options={["openapi","postman","curl"]} value="openapi"/>
               <Field name="source" label="Document or requirements" type="textarea" value={overview?.project.specification} required/>
             </Form>
-          </Panel>}
-          {draft && <Panel title="Review and edit test definitions">
+          </details>}
+          {draft && <Panel title="Review suite" control={<Button secondary onClick={()=>select(tab)}>Back to suites</Button>}>
             {reviewGaps.length>0 && <details open><summary>Missing details in the source</summary><ul>
               {reviewGaps.map((gap,index)=><li key={index}>{gap}</li>)}
             </ul></details>}
-            {tab==="API Testing" && <ApiRequestBuilder cases={draftCases} onChange={(cases)=>setDraft(JSON.stringify(cases,null,2))}/>}
             {draftCases.length > 0 && <fieldset className="cq-choices">
               <legend>Approve cases for execution</legend>
               {draftCases.map((test,index)=><div key={index}>
@@ -512,11 +478,18 @@ export function CommercialWorkspace() {
                 {typeof test?.sourceEvidence==="string" && <small className="cq-muted">Source: {test.sourceEvidence}</small>}
               </div>)}
             </fieldset>}
+            <details className="cq-options">
+              <summary>Edit test steps and assertions</summary>
+              {tab==="API Testing" && <ApiRequestBuilder cases={draftCases} onChange={cases=>setDraft(JSON.stringify(cases,null,2))}/>}
+              <label className="cq-field">Structured test cases<textarea rows={11} spellCheck={false} className="cq-code" value={draft} onChange={event=>setDraft(event.target.value)}/></label>
+              <p className="cq-muted">Use <code>{"{{var:name}}"}</code> for variables and <code>{"{{secret:name}}"}</code> for credential references.</p>
+            </details>
             <Form key={string(editor?.id)} label="Save suite" onSubmit={async(form)=>{
               let cases:TestDefinition[];
               try { cases=JSON.parse(draft); }
               catch { setError("Test definitions must be valid JSON.");return; }
               const result=await act("suite",{...Object.fromEntries(form),id:editor?.id,cases});
+              setSelectedCases([]);
               setEditor({id:result.id,cases:JSON.stringify(cases),name:idOf(form,"name"),tag:idOf(form,"tag"),kind:idOf(form,"kind")});
             }}>
               <div className="cq-fields">
@@ -524,18 +497,32 @@ export function CommercialWorkspace() {
                 <Field name="kind" label="Type" options={["api","web","both"]} value={editor?.kind || (tab==="API Testing"?"api":"web")}/>
                 <Field name="tag" label="Tag" options={["smoke","regression"]} value={editor?.tag || "smoke"}/>
               </div>
-              <label className="cq-field">Structured test cases<textarea rows={11} spellCheck={false} className="cq-code" value={draft} onChange={(event)=>setDraft(event.target.value)}/></label>
-              <p className="cq-muted">Review the assertions before approving a case. Use workspace variables with <code>{"{{var:name}}"}</code> and credential references with <code>{"{{secret:name}}"}</code>.</p>
             </Form>
             {editor?.cases && <details><summary>Select approved cases for this run</summary><div className="cq-choices">
               {decode<TestDefinition[]>(editor.cases).filter((test)=>test.approved).map(test=><label className="cq-check" key={test.id}><input type="checkbox" checked={selectedCases.includes(test.id)}
                 onChange={(event)=>setSelectedCases(current=>event.target.checked?[...current,test.id]:current.filter((item)=>item!==test.id))}/>{test.name}</label>)}
             </div></details>}
           </Panel>}
-          <Panel title="Execute against the selected environment">{beginRun()}</Panel>
+          {draft && editor?.id && <Panel title="Run tests">{beginRun()}</Panel>}
         </>}
 
-        {tab==="Test Results" && <div className="cq-columns cq-results">
+        {tab==="Test Results" && <>
+          {overview && <details className="cq-panel cq-options">
+            <summary>Filter runs</summary>
+            <form className="cq-filter" onSubmit={event=>{
+              event.preventDefault();
+              const form=new FormData(event.currentTarget);
+              setFilter({from:idOf(form,"from"),to:idOf(form,"to"),environment:idOf(form,"environment"),suite:idOf(form,"suite"),kind:idOf(form,"kind")});
+            }}>
+              <Field label="From" name="from" type="date" value={filter.from} required/>
+              <Field label="Through" name="to" type="date" value={filter.to} required/>
+              <label className="cq-field">Environment<select name="environment" defaultValue={filter.environment}><option value="">All environments</option>{overview.environments.map(item=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}</select></label>
+              <label className="cq-field">Suite<select name="suite" defaultValue={filter.suite}><option value="">All suites</option>{overview.suites.map(item=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}</select></label>
+              <label className="cq-field">Type<select name="kind" defaultValue={filter.kind}><option value="">API and web</option><option value="api">API</option><option value="web">Web</option></select></label>
+              <Button secondary>Apply filters</Button>
+            </form>
+          </details>}
+          <div className="cq-columns cq-results">
           <Panel title="Execution history">
             {!data?.runs.length && <p className="cq-muted">No execution history.</p>}
             {data?.runs.map((item)=><button type="button" className="cq-row cq-record" key={item.id} onClick={()=>openRun(item.id)}><span>{date(item.created)} · {item.kind.toUpperCase()}</span><strong>{item.status}</strong></button>)}
@@ -558,9 +545,10 @@ export function CommercialWorkspace() {
                 {admin && item.status==="failed" && <Button secondary onClick={()=>void act("defect",{runId:run.id,caseId:item.id}).catch(()=>{})}>Draft bug</Button>}
               </div>
             </details>)}
-            {opened && !run?.results.length && <p className="cq-muted">No case results have arrived yet.</p>}
+            {opened && !run?.results.length && <p className="cq-muted">No case results yet.</p>}
           </Panel>
-        </div>}
+          </div>
+        </>}
 
         {admin && tab==="Schedules" && project && <>
           <Panel title="Regression schedules" control={<Button secondary onClick={()=>setEditor({})}>New schedule</Button>}>
@@ -627,13 +615,18 @@ export function CommercialWorkspace() {
             }}>
               <div className="cq-fields">
                 <Field label="Report title" name="title" value="Weekly Quality Report" required/>
-                <Field label="From" name="from" type="date" value={filter.from} required/>
-                <Field label="Through" name="to" type="date" value={filter.to} required/>
                 <label className="cq-field">Test suite<select aria-label="Test suite" name="suite" defaultValue={filter.suite}><option value="">All suites</option>
                   {overview?.suites.map(item=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}
                 </select></label>
-                <label className="cq-field">Scope<select name="kind"><option value="">API and browser</option><option value="api">API automation</option><option value="web">Web regression</option></select></label>
               </div>
+              <details className="cq-options">
+                <summary>Report filters</summary>
+                <div className="cq-fields">
+                  <Field label="From" name="from" type="date" value={filter.from} required/>
+                  <Field label="Through" name="to" type="date" value={filter.to} required/>
+                  <label className="cq-field">Scope<select name="kind" defaultValue={filter.kind}><option value="">API and browser</option><option value="api">API automation</option><option value="web">Web regression</option></select></label>
+                </div>
+              </details>
             </Form>
           </Panel>}
           {reportPreview && <Panel title="Report preview" control={<Button secondary onClick={()=>setReportPreview(null)}>Close preview</Button>}>
@@ -656,7 +649,7 @@ export function CommercialWorkspace() {
         {admin && overview?.history?.length && tab==="Projects" ? <Panel title="Project audit">
           {overview.history.map((item,index)=><div className="cq-row" key={index}><strong>{item.action.replaceAll("_"," ")}</strong><span>{date(item.recorded)}</span></div>)}
         </Panel> : null}
-        {admin && !project && !["Dashboard","Projects","Architecture","MCP setup","Skills","Requirements & AI"].includes(tab) && <Panel title="Select a project"><p>Create a project to continue.</p></Panel>}
+        {admin && !project && !["Overview","Projects","Architecture","MCP setup","Skills","Requirements & AI"].includes(tab) && <Panel title="Choose a project"><Button onClick={()=>select("Projects")}>Open projects</Button></Panel>}
       </div>
     </main>
   </div>;

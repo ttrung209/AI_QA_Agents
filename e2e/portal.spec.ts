@@ -23,7 +23,7 @@ async function openProjectRequirements(page: Page, baseURL: string) {
 async function openRequirementsTab(page: Page) {
   const toggle = page.getByRole("button", { name: "Toggle menu" });
   if (await toggle.isVisible()) await toggle.click();
-  await page.getByRole("button", { name: "Requirements & AI", exact: true }).click();
+  await page.getByRole("button", { name: "Requirements", exact: true }).click();
 }
 
 test("@requirement preserves a saved requirement across the workspace routes", async ({ page, baseURL }) => {
@@ -31,6 +31,7 @@ test("@requirement preserves a saved requirement across the workspace routes", a
   await openProjectRequirements(page, baseURL!);
   const input = page.getByRole("textbox", { name: "Requirement", exact: true });
   const project = await page.getByRole("combobox", { name: "Project", exact: true }).inputValue();
+  await page.getByText("Upload a document",{exact:true}).click();
   await page.getByLabel("Load a text document").setInputFiles({
     name:"requirements.md",mimeType:"text/markdown",buffer:Buffer.from(requirement),
   });
@@ -60,12 +61,15 @@ test("@provider clears the temporary key when switching providers", async ({ pag
 test("redirects a signed-in admin from the retired assistant URL", async ({ page }) => {
   await page.goto("/assistant");
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Legacy assistant & roadmap", exact: true })).toHaveCount(0);
   const toggle=page.getByRole("button",{name:"Toggle menu"});
   if(await toggle.isVisible()) await toggle.click();
+  await expect(page.getByRole("navigation", {name:"QA Workspace",exact:true}).getByRole("button")).toHaveCount(5);
+  await expect(page.getByRole("button",{name:"Architecture",exact:true})).toBeHidden();
+  await page.getByText("Settings & tools",{exact:true}).click();
   await page.getByRole("button",{name:"Architecture",exact:true}).click();
-  const diagram=page.getByRole("img",{name:/QA.AI architecture/});
+  const diagram=page.getByRole("img",{name:/Hosted demo architecture/});
   await expect(diagram).toBeVisible();
   expect(await diagram.evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   if(await toggle.isVisible()) await toggle.click();

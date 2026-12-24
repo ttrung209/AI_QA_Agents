@@ -43,7 +43,7 @@ try {
   await admin.getByLabel("Email",{exact:true}).fill(email);
   await admin.getByLabel("Password",{exact:true}).fill(password);
   await admin.getByRole("button",{name:"Sign in",exact:true}).click();
-  await expect(admin.getByRole("heading",{name:"Dashboard",exact:true})).toBeVisible();
+  await expect(admin.getByRole("heading",{name:"Overview",exact:true})).toBeVisible();
   const anonymous=await browser.newContext();
   const anonymousLegacy=await anonymous.request.get(origin+"/assistant",{maxRedirects:0});
   assert.equal(anonymousLegacy.status(),307);
@@ -82,25 +82,26 @@ try {
   if (generationExpected===200) {
     await admin.reload();
     await admin.getByLabel("Project",{exact:true}).selectOption(demo);
+    await admin.getByText("Settings & tools",{exact:true}).click();
     await admin.getByRole("button",{name:"Skills",exact:true}).click();
     await admin.getByRole("combobox",{name:"Test design skill",exact:true}).selectOption("document-grounded");
     await admin.getByRole("button",{name:"Save skill",exact:true}).click();
     await expect(admin.getByRole("status")).toHaveText("Project skill saved.");
-    await admin.getByRole("button",{name:"Requirements & AI",exact:true}).click();
+    await admin.getByRole("button",{name:"Requirements",exact:true}).click();
     const requirement="Unified browser requirement: Open / and verify the heading Demo Commerce.";
     await admin.getByRole("textbox",{name:"Requirement",exact:true}).fill(requirement);
     await admin.getByRole("button",{name:"Save requirement",exact:true}).click();
     await expect(admin.getByRole("status")).toHaveText("Requirement saved to this project.");
     await admin.reload();
     await admin.getByLabel("Project",{exact:true}).selectOption(project);
-    await admin.getByRole("button",{name:"Requirements & AI",exact:true}).click();
+    await admin.getByRole("button",{name:"Requirements",exact:true}).click();
     await expect(admin.getByRole("textbox",{name:"Requirement",exact:true})).toHaveValue("");
     await admin.getByLabel("Project",{exact:true}).selectOption(demo);
-    await admin.getByRole("button",{name:"Requirements & AI",exact:true}).click();
+    await admin.getByRole("button",{name:"Requirements",exact:true}).click();
     await expect(admin.getByRole("textbox",{name:"Requirement",exact:true})).toHaveValue(requirement,{timeout:15000});
     await admin.getByRole("combobox",{name:"Draft type",exact:true}).selectOption("web");
     await admin.getByRole("button",{name:"Generate AI draft",exact:true}).click();
-    await expect(admin.getByRole("heading",{name:"Web Automation",exact:true})).toBeVisible();
+    await expect(admin.getByRole("heading",{name:"Tests",exact:true})).toBeVisible();
     await expect(admin.getByText("Source: Open / and verify the heading Demo Commerce.",{exact:true})).toBeVisible();
     await expect(admin.getByText("The document does not specify a negative case.",{exact:true})).toBeVisible();
     const approval=admin.getByRole("checkbox",{name:"Approve Show storefront heading",exact:true});
@@ -108,7 +109,7 @@ try {
     await approval.check();
     await admin.getByLabel("Suite name",{exact:true}).fill("Unified browser suite");
     await admin.getByRole("button",{name:"Save suite",exact:true}).click();
-    const execution=admin.locator("section.cq-panel").filter({has:admin.getByRole("heading",{name:"Execute against the selected environment"})});
+    const execution=admin.locator("section.cq-panel").filter({has:admin.getByRole("heading",{name:"Run tests"})});
     const suiteSelect=execution.getByRole("combobox",{name:"Test suite",exact:true});
     await expect(suiteSelect.locator("option:checked")).toHaveText("Unified browser suite");
     await execution.getByRole("button",{name:"Run suite",exact:true}).click();
@@ -223,19 +224,21 @@ try {
   await writeFile(join(output,"qa-ai-demo-commerce-report.pdf"),bytes);
 
   await admin.reload();
-  await expect(admin.getByRole("heading",{name:"Dashboard",exact:true})).toBeVisible();
+  await expect(admin.getByRole("heading",{name:"Overview",exact:true})).toBeVisible();
   await admin.getByLabel("Project",{exact:true}).selectOption(demo);
   await expect(admin.getByRole("heading",{name:"Not Ready",exact:true})).toBeVisible();
   await admin.screenshot({path:join(output,"admin-dashboard.png"),fullPage:true});
   assert.equal(await admin.evaluate(()=>document.documentElement.scrollWidth),1440);
 
-  await admin.getByRole("button",{name:"API Testing",exact:true}).click();
+  await admin.getByRole("button",{name:"Tests",exact:true}).click();
+  await admin.getByRole("button",{name:"API",exact:true}).click();
   await admin.getByRole("button",{name:/Commerce API regression/}).click();
+  await admin.getByText("Edit test steps and assertions",{exact:true}).click();
   await admin.getByText("Open API request builder",{exact:true}).click();
   await admin.getByRole("combobox",{name:/Request/}).selectOption("api-stock");
   await expect(admin.getByLabel("Relative URL")).toHaveValue("/products/mug");
   await admin.screenshot({path:join(output,"api-testing.png"),fullPage:false});
-  await admin.getByRole("button",{name:"Test Results",exact:true}).click();
+  await admin.getByRole("button",{name:"Results",exact:true}).click();
   await expect(admin.getByRole("heading",{name:"Execution history",exact:true})).toBeVisible();
   assert.equal(get<{integrity_check:string}>("PRAGMA integrity_check")?.integrity_check,"ok");
   assert.equal(get<{user_version:number}>("PRAGMA user_version")?.user_version,4);
