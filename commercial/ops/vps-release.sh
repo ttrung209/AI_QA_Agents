@@ -5,7 +5,7 @@ umask 077
 [[ $# == 5 ]] || { echo 'Usage: vps-release.sh snapshot|stage|deploy RELEASE_TAG SHA SCHEMA BACKUP_DIR'; exit 2; }
 mode=$1 tag=$2 sha=$3 schema=$4 source=$5
 [[ $mode == snapshot || $mode == stage || $mode == deploy ]] || exit 2
-[[ $tag =~ ^qaai-commercial:v[2-9]-[a-f0-9]{7}$ && $sha =~ ^[a-f0-9]{40}$ && $tag == *-${sha:0:7} && $schema =~ ^[5-7]$ ]] || exit 2
+[[ $tag =~ ^qaai-commercial:v([2-9]|10)-[a-f0-9]{7}$ && $sha =~ ^[a-f0-9]{40}$ && $tag == *-${sha:0:7} && $schema =~ ^[5-7]$ ]] || exit 2
 [[ $source =~ ^/root/qa-backup-[a-z0-9-]+$ && ! -L $source ]] || exit 2
 if [[ $mode == snapshot ]]; then [[ ! -e $source ]] || exit 2; else [[ -d $source ]] || exit 2; fi
 [[ $(id -u) == 0 ]] || { echo 'Run on the authorized VPS as root.'; exit 2; }
