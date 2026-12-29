@@ -30,3 +30,6 @@ next-env.d.ts
 # Commercial runtime data
 /.commercial/
 /work/commercial-verification/
+
+# Bounded CI release evidence (generated)
+/qa-ci-evidence.json

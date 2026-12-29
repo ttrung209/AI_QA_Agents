@@ -8,6 +8,7 @@ on:
       - 'package*.json'
       - '*.config.ts'
       - '.github/workflows/qa-v2-check.yml'
+      - '.github/workflows/qa-release-evidence.yml'
   workflow_dispatch:
 permissions:
   contents: read

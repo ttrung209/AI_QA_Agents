@@ -1,0 +1,67 @@
+name: QA.AI staging release evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_ref:
+        description: Exact deployed staging Git commit SHA (40 lowercase hex digits)
+        required: true
+        type: string
+      staging_deployed:
+        description: I attest that this exact revision is deployed to the configured staging environment
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-release-evidence-staging
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require trusted branch and staging attestation
+        env:
+          ACTUAL_REF: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          DEFAULT_REF: ${{ github.event.repository.default_branch }}
+          ATTESTED: ${{ inputs.staging_deployed }}
+          QA_BUILD_REF: ${{ inputs.build_ref }}
+        run: |
+          if [[ "$REF_TYPE" != "branch" || "$ACTUAL_REF" != "$DEFAULT_REF" || "$ATTESTED" != "true" || ! "$QA_BUILD_REF" =~ ^[a-f0-9]{40}$ ]]; then
+            echo "::error::Default branch, exact lowercase commit SHA, and staging attestation are required."
+            exit 2
+          fi
+  evidence:
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    # Require branch restrictions and reviewers on this environment in repository settings.
+    environment: qa-staging
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Queue reviewed suites and collect evidence
+        env:
+          QA_WORKSPACE_URL: ${{ vars.QA_WORKSPACE_URL }}
+          QA_CI_TOKEN: ${{ secrets.QA_CI_TOKEN }}
+          QA_BUILD_REF: ${{ inputs.build_ref }}
+          QA_CI_REQUEST_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+          QA_CI_EVIDENCE_PATH: qa-ci-evidence.json
+        run: node commercial/ops/quality-ci.mjs
+      - name: Retain bounded release evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: qa-release-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: qa-ci-evidence.json
+          if-no-files-found: ignore
+          retention-days: 7
