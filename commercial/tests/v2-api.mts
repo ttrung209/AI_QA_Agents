@@ -66,6 +66,18 @@ const evaluation=await post("ai-evaluation",{projectId:demo});
 assert.equal(evaluation.results.length,4);
 assert.equal(evaluation.results.filter((item:{passed:boolean})=>item.passed).length,4);
 assert.equal((await read("ai-metrics?"+scope)).evaluations[0].id,evaluation.id);
+const reviewedCases=[{caseId:"case-1",category:"security",critical:true,caseDigest:"a".repeat(64)}];
+const manifest={projectId:demo,version:"reviewed-v1",reviewed:true,syntheticOrSanitized:true,cases:reviewedCases};
+await post("reviewed-dataset",{...manifest,reviewed:false},400);
+const reviewed=await post("reviewed-dataset",manifest);
+await post("reviewed-dataset",manifest,409);
+const paired={projectId:demo,datasetId:reviewed.id,baseline:"base@1",candidate:"candidate@2",judge:"judge@1",reviewed:true,
+  ratings:[{caseId:"case-1",baseline:{humanPass:true,judgePass:true},candidate:{humanPass:true,judgePass:true}}]};
+await post("reviewed-comparison",{...paired,projectId:other},404);
+await post("reviewed-comparison",{...paired,ratings:[{...paired.ratings[0],caseId:"unexpected"}]},400);
+assert.equal((await post("reviewed-comparison",paired)).evidence.status,"UNKNOWN");
+assert.equal((await read("reviewed-evaluations?"+scope)).comparisons.length,1);
+assert.equal((await read("reviewed-evaluations?project="+other)).datasets.length,0);
 const gatePath="quality-gate?"+scope+"&environment="+environment+"&buildRef=integration-build&suite="+suite;
 assert.equal((await read(gatePath)).status,"UNKNOWN");
 const {id}=await post("run",{projectId:demo,environmentId:environment,suiteId:suite,buildRef:"integration-build"});

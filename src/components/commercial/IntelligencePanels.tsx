@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Activity, ArrowRight, CheckCircle2, CircleAlert, GitCommitHorizontal, ShieldCheck } from "lucide-react";
+import { ReviewedEvaluation } from "./ReviewedEvaluation";
 import type { FailureGroup } from "@/lib/commercial/failure-intelligence";
 import type { releaseGate } from "@/lib/commercial/quality-gate";
 import type { traceability } from "@/lib/commercial/traceability";
@@ -153,6 +154,7 @@ export function AIMetricsPanel({project,request}:{project:string;request:Request
       {feedback&&<p role="status">{feedback}</p>}
       <button type="button" className="cq-button" disabled={running} onClick={async()=>{setRunning(true);setFeedback("");try{await request("ai-evaluation",{projectId:project});refresh();setFeedback("Evaluation recorded.");}catch(err){setFeedback((err as Error).message);}finally{setRunning(false);}}}>{running?"Evaluating model…":"Run synthetic evaluation"}</button>
     </details>
+    <ReviewedEvaluation project={project} request={request}/>
     <button type="button" className="cq-button secondary" onClick={refresh}>Refresh evaluation history</button>
   </Section>;
 }

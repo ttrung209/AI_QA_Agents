@@ -121,3 +121,30 @@ test("V3 curated knowledge and local synthetic contract examples work responsive
   await expect(page.getByText("Upper boundary",{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test("V5 reviewed evaluation requires attestation and shows fail-closed evidence responsively",async({page,baseURL})=>{
+  await openProjectRequirements(page,baseURL!);
+  const toggle=page.getByRole("button",{name:"Toggle menu"});
+  if(await toggle.isVisible())await toggle.click();
+  await page.getByRole("button",{name:"Reports",exact:true}).click();
+  await page.getByText("Reviewed golden datasets & model promotion evidence",{exact:true}).click();
+  await page.getByText("Create an immutable reviewed dataset",{exact:true}).click();
+  await page.getByLabel("Golden case manifest (JSON)",{exact:true}).fill(JSON.stringify({
+    version:"reviewed-ui-v1",cases:[{caseId:"safe-01",category:"security",critical:true,caseDigest:"a".repeat(64)}],
+  }));
+  await expect(page.getByRole("button",{name:"Save reviewed dataset"})).toBeDisabled();
+  await page.getByLabel(/I reviewed every case/).check();
+  await page.getByRole("button",{name:"Save reviewed dataset"}).click();
+  await expect(page.getByText("Immutable reviewed dataset saved.")).toBeVisible();
+  await page.getByLabel("Baseline, candidate, judge versions and paired ratings (JSON)",{exact:true}).fill(JSON.stringify({
+    baseline:"base@1",candidate:"candidate@2",judge:"judge@1",
+    ratings:[{caseId:"safe-01",baseline:{humanPass:true,judgePass:true},candidate:{humanPass:true,judgePass:true}}],
+  }));
+  await expect(page.getByRole("button",{name:"Calculate evidence"})).toBeDisabled();
+  await page.getByLabel(/I reviewed the baseline and candidate outputs/).check();
+  await page.getByRole("button",{name:"Calculate evidence"}).click();
+  await expect(page.getByText("Comparison recorded. No model settings were changed.")).toBeVisible();
+  await page.getByText("candidate@2",{exact:true}).click();
+  await expect(page.getByText("Insufficient reviewed cases.")).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

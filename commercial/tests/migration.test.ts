@@ -16,7 +16,7 @@ test("version 4 workspace is upgraded additively without discarding existing req
   old.prepare("INSERT INTO project_requirements VALUES (?,?)").run("old-project","Preserved requirement");
   old.close();
   const upgraded=db();
-  assert.equal((upgraded.prepare("PRAGMA user_version").get() as {user_version:number}).user_version,6);
+  assert.equal((upgraded.prepare("PRAGMA user_version").get() as {user_version:number}).user_version,7);
   assert.equal(upgraded.prepare("SELECT source FROM project_requirements WHERE project_id='old-project'").get()?.source,"Preserved requirement");
   assert.equal(upgraded.prepare("PRAGMA integrity_check").get()?.integrity_check,"ok");
   assert.ok(upgraded.prepare("SELECT name FROM sqlite_master WHERE name='ai_eval_runs'").get());
