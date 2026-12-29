@@ -103,3 +103,6 @@ See [QA.AI V2 roadmap, CI configuration, rollout and rollback](QA-V2-ROADMAP.md)
 
 ## QA.AI V3
 See [V3 roadmap and staged rollout](QA-V3-ROADMAP.md). Repository knowledge, local synthetic contract examples and provider usage are project-scoped. For an offline backup created by the manage tool, run `node --import tsx commercial/ops/verify-backup.ts BACKUP_DIRECTORY` to verify referenced evidence as well as SQLite integrity. This does not replace a restore test.
+
+### Trusted staging release evidence (V4)
+See [QA-V4-ROADMAP.md](QA-V4-ROADMAP.md) for the manual protected-environment workflow, evidence contract, token setup, verification requirements and remaining roadmap.
