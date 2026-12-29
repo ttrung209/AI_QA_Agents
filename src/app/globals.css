@@ -1,6 +1,9 @@
 @import "tailwindcss";
 
 :root {
+  /* System/local font stacks keep production builds independent of Google Fonts. */
+  --font-inter: Inter, system-ui;
+  --font-jetbrains: "JetBrains Mono", ui-monospace;
   --bn-bg: #0b0e11;
   --bn-surface: #181a20;
   --bn-elevated: #1e2329;
