@@ -89,6 +89,10 @@ test("V2 quality panels render on the active viewport and fail closed without a 
   await expect(page.getByRole("heading",{name:"Performance regression evidence"})).toBeVisible();
   await page.getByText("Compare build timings",{exact:true}).click();
   await expect(page.getByRole("button",{name:"Compare performance",exact:true})).toBeDisabled();
+  await page.getByText("Security & release readiness",{exact:true}).click();
+  await page.getByRole("button",{name:"Check security posture",exact:true}).click();
+  await expect(page.getByText("Off-host backup and recovery",{exact:true})).toBeVisible();
+  await expect(page.getByText("Overall readiness",{exact:true})).toBeVisible();
 
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   if(await toggle.isVisible())await toggle.click();

@@ -5,7 +5,7 @@ umask 077
 [[ $# == 5 ]] || { echo 'Usage: vps-release.sh snapshot|stage|deploy RELEASE_TAG SHA SCHEMA BACKUP_DIR'; exit 2; }
 mode=$1 tag=$2 sha=$3 schema=$4 source=$5
 [[ $mode == snapshot || $mode == stage || $mode == deploy ]] || exit 2
-[[ $tag =~ ^qaai-commercial:v[234]-[a-f0-9]{7}$ && $sha =~ ^[a-f0-9]{40}$ && $tag == *-${sha:0:7} && $schema =~ ^[56]$ ]] || exit 2
+[[ $tag =~ ^qaai-commercial:v[2-9]-[a-f0-9]{7}$ && $sha =~ ^[a-f0-9]{40}$ && $tag == *-${sha:0:7} && $schema =~ ^[5-7]$ ]] || exit 2
 [[ $source =~ ^/root/qa-backup-[a-z0-9-]+$ && ! -L $source ]] || exit 2
 if [[ $mode == snapshot ]]; then [[ ! -e $source ]] || exit 2; else [[ -d $source ]] || exit 2; fi
 [[ $(id -u) == 0 ]] || { echo 'Run on the authorized VPS as root.'; exit 2; }
@@ -27,20 +27,20 @@ done
 if [[ $mode == snapshot ]]; then
     backup=${source##*/}
     [[ ! -e "$data/$backup" ]] || exit 2
-    python3 "$verify" "$data" --quiesced
+    python3 "$verify" "$data" --quiesced --summary
     trap '"${compose[@]}" start web worker || true' EXIT
     "${compose[@]}" stop web worker
-    python3 "$verify" "$data" --quiesced
+    python3 "$verify" "$data" --quiesced --summary
     "${compose[@]}" run --rm --no-deps worker node --import tsx commercial/ops/manage.ts backup "/data/$backup"
     cp -a "$data/$backup" "$source"
-    python3 "$verify" "$source" --quiesced
+    python3 "$verify" "$source" --quiesced --summary
     echo "SNAPSHOT PASS $source"
     exit 0
 fi
 stage="/root/qa-stage-${sha:0:7}"
 if [[ $mode == stage ]]; then
     [[ ! -e $stage ]] || { echo 'Stage directory already exists; inspect it, do not overwrite.'; exit 2; }
-    python3 "$verify" "$source" --quiesced
+    python3 "$verify" "$source" --quiesced --summary
     cp -a "$source" "$stage"
     # Only the disposable isolated copy changes ownership; never touch live DB or backup.
     chown -R 1000:1000 "$stage"
@@ -52,12 +52,12 @@ if [[ $mode == stage ]]; then
     python3 "$verify" --compare "$stage/before.json" "$stage/after.json"
     # Root-owned stamp outside the disposable copy records the validated image.
     printf '%s\n%s\n' "$sha" "$image" > "/root/qa-stage-${sha:0:7}.proof"
-    cat "$stage/after.json"
+    python3 "$verify" "$stage" --schema "$schema" --quiesced --summary
     echo 'ISOLATED MIGRATION PASS'
     exit 0
 fi
 [[ $(cat "/root/qa-stage-${sha:0:7}.proof") == "$(printf '%s\n%s' "$sha" "$image")" ]] || { echo 'Stage this exact image first.'; exit 2; }
-python3 "$verify" "$data" --quiesced
+python3 "$verify" "$data" --quiesced --summary
 curl -fsS http://127.0.0.1:3212/api/commercial/health >/dev/null
 stamp="$(date -u +%Y%m%d-%H%M%S)-${sha:0:7}"
 backup="qa-backup-pre-$stamp"
@@ -78,11 +78,11 @@ recover() {
 }
 trap recover EXIT
 "${compose[@]}" stop web worker
-python3 "$verify" "$data" --quiesced
+python3 "$verify" "$data" --quiesced --summary
 "${compose[@]}" run --rm --no-deps worker node --import tsx commercial/ops/manage.ts backup "/data/$backup"
 cp -a "$data/$backup" "/root/$backup"
 python3 "$verify" "/root/$backup" --quiesced > "/root/$backup/preserved.json"
-cat "/root/$backup/preserved.json"
+python3 "$verify" "/root/$backup" --quiesced --summary
 switching=1
 docker tag "$image" qaai-commercial:local
 "${compose[@]}" up -d --no-deps --no-build --force-recreate web worker
@@ -97,6 +97,6 @@ for container in qa-mvp-web-1 qa-mvp-worker-1; do
 done
 python3 "$verify" "$data" --schema "$schema" > "/root/$backup/after.json"
 python3 "$verify" --compare "/root/$backup/preserved.json" "/root/$backup/after.json"
-cat "/root/$backup/after.json"
+python3 "$verify" "$data" --schema "$schema" --summary
 "${compose[@]}" ps
 echo "DEPLOY PASS $sha | rollback $oldtag | backup /root/$backup"

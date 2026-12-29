@@ -16,9 +16,17 @@ async function read(path:string,expected=200) {
   const result=await response.json();assert.equal(response.status,expected,JSON.stringify(result));return result;
 }
 await read("session",401);
+await read("security-posture?project=00000000-0000-4000-8000-000000000001",401);
 await post("login",{email:process.env.QA_ADMIN_EMAIL,password:process.env.QA_ADMIN_PASSWORD});
 const demo=(await post("demo",{})).id;
 const scope="project="+demo;
+const posture=await read("security-posture?"+scope);
+assert.equal(posture.releaseAllowed,false);
+assert.equal(posture.checks.length,7);
+assert.equal(posture.checks.find((c:{control:string})=>c.control==="Off-host backup and recovery").status,"UNKNOWN");
+for (const secret of [process.env.QA_ADMIN_PASSWORD,process.env.QA_CI_TOKEN,process.env.QA_SECRET_REFS].filter(Boolean)) {
+  assert.ok(!JSON.stringify(posture).includes(secret!));
+}
 const overview=await read("overview?"+scope);
 const environment=overview.environments[0].id;
 const other=(await post("project",{name:"Repo isolation fixture",status:"active",description:"",website:"",api:""})).id;

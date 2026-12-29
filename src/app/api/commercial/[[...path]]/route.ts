@@ -25,6 +25,7 @@ import { syntheticData } from "@/lib/commercial/contract-lab";
 import { createReviewedDataset, recordReviewedComparison, reviewedHistory } from "@/lib/commercial/reviewed-eval";
 import { maintenanceSchema, proposeLocator } from "@/lib/commercial/maintenance";
 import { performanceEvidence } from "@/lib/commercial/performance-evidence";
+import { securityPosture } from "@/lib/commercial/security-posture";
 import { artifactDirectory } from "@/lib/commercial/runner";
 
 export const runtime = "nodejs";
@@ -95,6 +96,7 @@ export async function GET(request:Request,context:Context) {
       "SELECT * FROM ai_generation_events WHERE project_id=? ORDER BY created DESC LIMIT 100",project.id),
       evaluations:all<{results:string}>("SELECT * FROM ai_eval_runs WHERE project_id=? ORDER BY created DESC LIMIT 5",project.id)
         .map(run=>({...run,results:JSON.parse(run.results)}))});
+    if (action==="security-posture") {requireAdmin(actor);return json(securityPosture(process.env));}
     if (action==="performance-evidence") {
       requireAdmin(actor);
       const input=z.object({environment:key,suite:key,baseline:z.string().regex(buildPattern),candidate:z.string().regex(buildPattern)}).parse({
