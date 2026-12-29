@@ -250,7 +250,7 @@ try {
   await admin.getByRole("button",{name:"Results",exact:true}).click();
   await expect(admin.getByRole("heading",{name:"Execution history",exact:true})).toBeVisible();
   assert.equal(get<{integrity_check:string}>("PRAGMA integrity_check")?.integrity_check,"ok");
-  assert.equal(get<{user_version:number}>("PRAGMA user_version")?.user_version,6);
+  assert.equal(get<{user_version:number}>("PRAGMA user_version")?.user_version,7);
 
   console.log(JSON.stringify({result:"passed",run:kickoff.id,scheduledRun:scheduledRun.id,report,
     api:outcome.results.filter((item:{profile?:string})=>!item.profile).length,

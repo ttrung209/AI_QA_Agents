@@ -22,6 +22,7 @@ import { datasetVersion, designPrompt, goldenCases, promptVersion, scoreGolden }
 import { selectByImpact } from "@/lib/commercial/selection";
 import { answerSchema, replaceSnapshot, removeSnapshot, retrieve, snapshotInfo, recommendWithSnapshot } from "@/lib/commercial/knowledge";
 import { syntheticData } from "@/lib/commercial/contract-lab";
+import { createReviewedDataset, recordReviewedComparison, reviewedHistory } from "@/lib/commercial/reviewed-eval";
 import { artifactDirectory } from "@/lib/commercial/runner";
 
 export const runtime = "nodejs";
@@ -87,6 +88,7 @@ export async function GET(request:Request,context:Context) {
       groups:failureGroups(project.id).slice(0,30),
       flaky:flakyCandidates(all<Run>("SELECT * FROM runs WHERE project_id=? ORDER BY created DESC LIMIT 100",project.id)),
     });
+    if (action==="reviewed-evaluations") {requireAdmin(actor);return json(reviewedHistory(project.id));}
     if (action==="ai-metrics") return json({usage:all("SELECT * FROM ai_request_usage WHERE project_id=? ORDER BY created DESC LIMIT 100",project.id),events:all(
       "SELECT * FROM ai_generation_events WHERE project_id=? ORDER BY created DESC LIMIT 100",project.id),
       evaluations:all<{results:string}>("SELECT * FROM ai_eval_runs WHERE project_id=? ORDER BY created DESC LIMIT 5",project.id)
@@ -308,6 +310,14 @@ export async function POST(request:Request,context:Context) {
       case "correlated-defect": {
         const fingerprint=z.string().regex(/^[a-f0-9]{64}$/).parse(input.fingerprint);
         result={id:draftCorrelatedDefect(project.id,fingerprint)};break;
+      }
+      case "reviewed-dataset": {
+        const {projectId:_,...payload}=input;
+        result=createReviewedDataset(project.id,actor.id,payload); break;
+      }
+      case "reviewed-comparison": {
+        const {projectId:_,...payload}=input;
+        result=recordReviewedComparison(project.id,actor.id,payload); break;
       }
       case "ai-evaluation": {
         const {provider,model,apiKey}=resolveAIConfig(new Headers({"x-ai-provider":process.env.QA_COMMERCIAL_AI_PROVIDER || "gemini"}));
