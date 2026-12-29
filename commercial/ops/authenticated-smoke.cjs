@@ -28,7 +28,7 @@ const demoLabel = "E-commerce Quality Assurance";
 const heading = (page, name) => page.getByRole("heading", {name, exact:true});
 const button = (page, name) => page.getByRole("button", {name, exact:true});
 const text = (page, name) => page.getByText(name, {exact:true});
-const schema = {type:"integer",minimum:1,maximum:3};
+const schema = {type:"object",properties:{quantity:{type:"integer",minimum:1,maximum:10},note:{type:"string",minLength:1,maxLength:8}},required:["quantity"],additionalProperties:false};
 async function visible(locator) { await locator.waitFor({state:"visible",timeout:20000}); }
 async function go(page, name) {
   const toggle = button(page,"Toggle menu");
@@ -57,6 +57,7 @@ async function smoke(browser, profile, options, auth) {
     blocked.push("unexpected mutation"); return route.abort();
   });
   const page = await context.newPage();
+  page.setDefaultTimeout(15000);
   page.on("pageerror",() => errors.push("pageerror"));
   page.on("response",response => {
     if (signedIn && response.status()>=400 && new URL(response.url()).pathname.startsWith(root)) {
@@ -67,6 +68,7 @@ async function smoke(browser, profile, options, auth) {
   async function verify(name, fn) {
     stage=profile+"/"+name;
     await fn();
+    stage=profile+"/"+name+"/post-check";
     const size=await page.evaluate(()=>({width:innerWidth,height:innerHeight,scrollWidth:document.documentElement.scrollWidth}));
     assert.ok(size.scrollWidth<=size.width,"Horizontal overflow");
     assert.equal(errors.length,0,"Page error");
@@ -102,11 +104,19 @@ async function smoke(browser, profile, options, auth) {
       await visible(heading(page,"Test suites"));
     });
     await verify("api-synthetic",async()=>{
+      stage=profile+"/api-synthetic/tab";
       await button(page,"API").click();
       await visible(heading(page,"Synthetic data & contract lab"));
+      stage=profile+"/api-synthetic/open";
       await text(page,"Generate boundary examples").click();
-      await page.getByLabel("JSON Schema",{exact:true}).fill(JSON.stringify(schema));
+      // The built-in sample is explicitly allowed and identical to the existing
+      // responsive CI scenario. Never submit an arbitrary production schema.
+      stage=profile+"/api-synthetic/submit";
+      const responsePromise=page.waitForResponse(r=>new URL(r.url()).pathname===root+"synthetic-data"&&r.request().method()==="POST");
       await button(page,"Generate validated examples").click();
+      const result=await responsePromise;
+      assert.equal(result.status(),200);
+      stage=profile+"/api-synthetic/results";
       await visible(text(page,"Lower boundary"));
       await visible(text(page,"Upper boundary"));
     });
@@ -149,8 +159,8 @@ async function smoke(browser, profile, options, auth) {
     });
     // Logout creates no business evidence and revokes this test session.
     stage=profile+"/logout";
-    signedIn=false;
     await button(page,"Sign out").click();
+    signedIn=false;
     await visible(heading(page,"Sign in"));
     assert.equal((await context.request.get(origin+root+"session")).status(),401);
     checks.push("logout");
@@ -170,4 +180,4 @@ async function smoke(browser, profile, options, auth) {
     await smoke(browser,"desktop",{viewport:{width:1440,height:900}},auth);
     await smoke(browser,"mobile",{...devices["iPhone 13"],viewport:{width:390,height:844}},auth);
   } finally { await browser.close(); }
-})().catch(()=>{console.error("Authenticated smoke failed at "+stage+"; no sensitive details logged.");process.exitCode=1;});
+})().catch(error=>{console.error("Authenticated smoke failed at "+stage+" ("+(error?.name==="TimeoutError"?"timeout":"check failure")+"); no sensitive details logged.");process.exitCode=1;});
