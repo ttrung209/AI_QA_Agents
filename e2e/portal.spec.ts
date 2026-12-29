@@ -94,3 +94,30 @@ test("V2 quality panels render on the active viewport and fail closed without a 
   await expect(page.getByRole("heading",{name:"Flaky test candidates"})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test("V3 curated knowledge and local synthetic contract examples work responsively",async({page,baseURL})=>{
+  await openProjectRequirements(page,baseURL!);
+  await expect(page.getByRole("heading",{name:"Repository knowledge"})).toBeVisible();
+  await page.getByText("Add repository snapshot",{exact:true}).click();
+  const manifest=page.getByLabel("Snapshot manifest (JSON)",{exact:true});
+  await manifest.fill(JSON.stringify({revision:"a".repeat(40),files:[{path:"src/stock.ts",source:"export const stock = 10;"}]}));
+  await expect(page.getByRole("button",{name:"Save snapshot",exact:true})).toBeDisabled();
+  await page.getByLabel(/I reviewed the source for credentials/).check();
+  await page.getByRole("button",{name:"Save snapshot",exact:true}).click();
+  await expect(page.getByText("1 files indexed")).toBeVisible();
+  await page.getByLabel("Search repository",{exact:true}).fill("stock");
+  await page.getByRole("button",{name:"Find source evidence"}).click();
+  await expect(page.getByText(/src\/stock.ts:1–1/)).toBeVisible();
+  await expect(page.getByRole("button",{name:"Draft evidence-linked answer with AI"})).toBeDisabled();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  const toggle=page.getByRole("button",{name:"Toggle menu"});
+  if(await toggle.isVisible())await toggle.click();
+  await page.getByRole("button",{name:"Tests",exact:true}).click();
+  await page.getByRole("button",{name:"API",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Synthetic data & contract lab"})).toBeVisible();
+  await page.getByText("Generate boundary examples",{exact:true}).click();
+  await page.getByRole("button",{name:"Generate validated examples"}).click();
+  await expect(page.getByText("Lower boundary",{exact:true})).toBeVisible();
+  await expect(page.getByText("Upper boundary",{exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

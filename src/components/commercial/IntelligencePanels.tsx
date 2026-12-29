@@ -123,19 +123,28 @@ export function GatePanel({project,request,environments,suites,onRun}:{project:s
   </Section>;
 }
 type Evaluation={id:string;provider:string;model:string;dataset_version:string;prompt_version:string;results:{id:string;name:string;passed:boolean;detail:string}[];duration_ms:number};
+type Usage={id:string;provider:string;model:string;operation:string;duration_ms:number;outcome:string;input_tokens:number|null;output_tokens:number|null;total_tokens:number|null;estimated_usd:number|null};
 type AIEvent={id:string;created:number;provider:string;model:string;prompt_version:string;outcome:string;drafts:number;grounded:number;gaps:number;duration_ms:number};
 export function AIMetricsPanel({project,request}:{project:string;request:Request}) {
-  const {data,error,refresh}=useProjectData<{events:AIEvent[];evaluations:Evaluation[]}>(request,"ai-metrics",project);
+  const {data,error,refresh}=useProjectData<{events:AIEvent[];evaluations:Evaluation[];usage?:Usage[]}>(request,"ai-metrics",project);
   const [running,setRunning]=useState(false);
   const [feedback,setFeedback]=useState("");
   const live=data?.events.filter(event=>event.outcome!=="cache")??[];
   const valid=live.filter(event=>event.outcome==="validated");
+  const usage=data?.usage??[];
+  const measured=usage.filter(event=>event.total_tokens!==null);
+  const priced=usage.filter(event=>event.estimated_usd!==null);
   return <Section title="AI quality & generation history" icon={<CheckCircle2 size={18}/>}>
     {error && <p role="alert" className="cq-error">{error}</p>}
     <div className="cq-metrics"><div><small>Validated live requests</small><strong>{valid.length}/{live.length}</strong></div><div><small>Source-linked drafts</small><strong>{valid.reduce((sum,e)=>sum+e.grounded,0)}</strong></div><div><small>Cache hits</small><strong>{data?.events.filter(e=>e.outcome==="cache").length??0}</strong></div></div>
     <p className="cq-muted">Validation telemetry from up to 100 recent requests. This does not measure model accuracy or semantic grounding; evaluate against reviewed golden cases before promoting models.</p>
     {!data?.events.length && <p>No AI generation events recorded yet.</p>}
     {data?.events.slice(0,12).map(event=><div className="cq-row" key={event.id}><div><strong>{event.provider} / {event.model}</strong><p className="cq-muted">{event.prompt_version} · {new Date(event.created).toLocaleString()} · {event.duration_ms} ms</p></div><span>{event.outcome} · {event.drafts} drafts · {event.gaps} gaps</span></div>)}
+    <details className="cq-options"><summary>Provider usage &amp; estimated cost</summary>
+      <div className="cq-metrics"><div><small>Reported tokens · {measured.length}/{usage.length} requests</small><strong>{measured.length?measured.reduce((sum,e)=>sum+(e.total_tokens??0),0).toLocaleString():"—"}</strong></div><div><small>Estimated USD · {priced.length}/{usage.length} requests</small><strong>{priced.length?"$"+priced.reduce((sum,e)=>sum+(e.estimated_usd??0),0).toFixed(4):"—"}</strong></div></div>
+      <p className="cq-muted">Up to 100 requests from this project, including evaluation, RCA and repository answers. Missing token data stays unknown. Cost is an operator-configured estimate, not a billing statement.</p>
+      {usage.slice(0,12).map(event=><div className="cq-row" key={event.id}><div><strong>{event.operation} · {event.model}</strong><p className="cq-muted">{event.provider} · {event.outcome} · {event.duration_ms} ms</p></div><span>{event.total_tokens===null?"Tokens unknown":event.total_tokens.toLocaleString()+" tokens"}</span></div>)}
+    </details>
     <details className="cq-options" open><summary>Golden model smoke evaluation</summary>
       <p className="cq-muted">Four fixed synthetic cases: API, browser, abstention and adversarial instruction. Running uses four model requests and may incur provider cost. No project documents are sent.</p>
       {data?.evaluations?.map(evaluation=><details className="cq-test" key={evaluation.id}><summary><strong>{evaluation.model}</strong><span className="cq-status" data-state={evaluation.results.every(item=>item.passed)?"PASS":"FAIL"}>{evaluation.results.filter(item=>item.passed).length}/{evaluation.results.length}</span></summary>

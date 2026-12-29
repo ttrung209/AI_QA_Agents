@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { callAIJSON, resolveAIConfig } from "../ai";
+import { resolveAIConfig } from "../ai";
+import { measuredAIJSON } from "./ai-usage";
 import { artifactDirectory } from "./runner";
 import PDFDocument from "pdfkit";
 import { all, CommercialError, id, now, write } from "./db";
@@ -172,7 +173,7 @@ export async function renderPdf(title:string,data:ReportData,focus?:string) {
   return done;
 }
 
-async function modelFocus(data:ReportData) {
+async function modelFocus(projectId:string,data:ReportData) {
   if (process.env.QA_AI_REPORT_SUMMARY !== "1") return undefined;
   const priorities:Record<string,string>={ fail:"Review failing assertions and confirm which defects block release.",
     readiness:"Use the project release rule and verify the period before making the release decision.",
@@ -180,7 +181,7 @@ async function modelFocus(data:ReportData) {
   try {
     const {provider,model,apiKey}=resolveAIConfig(new Headers({"x-ai-provider":process.env.QA_COMMERCIAL_AI_PROVIDER || "gemini"}));
     if (!apiKey) return undefined;
-    const response=await callAIJSON<{focus:string}>({provider,model,apiKey,
+    const response=await measuredAIJSON<{focus:string}>(projectId,"report-summary",{provider,model,apiKey,
       systemInstruction:'Return JSON with one key, focus. Choose fail, readiness or coverage using only the supplied metrics.',
       prompt:JSON.stringify({passed:data.passed,failed:data.failed,critical:data.critical,readiness:data.readiness}),
     });
@@ -192,7 +193,7 @@ export async function createReport(project:Project,title:string,filters:Filters)
   if (filters.from > filters.to) throw new CommercialError(400,"Enter a valid reporting period.");
   const reportId=id();
   const data=reportData(project,filters);
-  const pdf=await renderPdf(title,data,await modelFocus(data));
+  const pdf=await renderPdf(title,data,await modelFocus(project.id,data));
   write("INSERT INTO reports VALUES (?,?,?,'draft',?,?,?)",reportId,project.id,title,now(),JSON.stringify(data),pdf);
   return reportId;
 }

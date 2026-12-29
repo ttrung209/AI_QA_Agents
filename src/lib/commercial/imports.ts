@@ -1,6 +1,7 @@
 import { parse as parseYaml } from "yaml";
 import { apiCaseSchema, type ApiCase } from "./definitions";
 import { CommercialError, id } from "./db";
+import { normalizeContract } from "./contract-lab";
 
 const methods = ["GET","POST","PUT","PATCH","DELETE"] as const;
 type Method = typeof methods[number];
@@ -40,6 +41,11 @@ export function importApi(format: "openapi" | "postman" | "curl", source: string
         const test = sample(operation.summary || operation.operationId || `${method} ${path}`, method, path.replace(/\{([A-Za-z_]\w*)\}/g, "{{var:$1}}"),status);
         const body = operation.requestBody?.content?.["application/json"]?.example;
         if (body !== undefined) test.body = body;
+        const responseSchema=operation.responses?.[String(status)]?.content?.["application/json"]?.schema;
+        if(responseSchema!==undefined){
+          try{test.assertions.push({kind:"schema",value:normalizeContract(responseSchema)});}
+          catch{warnings.add(`${method} ${path}: response schema uses unsupported constraints or references; manual contract assertion required.`);}
+        }
         cases.push(test);
       }
     }

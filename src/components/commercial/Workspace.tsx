@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { Activity, BookOpen, CalendarClock, ClipboardList, FileText, FlaskConical, Gauge, Layers3, LogOut, Menu, Network, Plug, Plus, Settings2 } from "lucide-react";
 import type { Result, TestDefinition } from "@/lib/commercial/definitions";
 import { CoveragePanel, FailurePanel, GatePanel, AIMetricsPanel } from "./IntelligencePanels";
+import { KnowledgePanel, ContractLab } from "./KnowledgePanels";
 import { BrowserStepBuilder } from "./BrowserStepBuilder";
 import { ApiRequestBuilder } from "./ApiRequestBuilder";
 import type { ReportData } from "@/lib/commercial/report";
@@ -226,6 +227,7 @@ export function CommercialWorkspace() {
   const [reviewGaps,setReviewGaps]=useState<string[]>([]);
   const [runSuite,setRunSuite]=useState("");
   const [impactPaths,setImpactPaths]=useState("");
+  const [impactRevision,setImpactRevision]=useState("");
   const [impactNote,setImpactNote]=useState("");
   const [reportPreview,setReportPreview]=useState<{title:string;data:ReportData}|null>(null);
   const admin=session?.actor.role==="admin";
@@ -287,7 +289,7 @@ export function CommercialWorkspace() {
     } catch (failure) { setError((failure as Error).message); throw failure; }
   };
   function select(next:Tab) {
-    setTab(next);setMenu(false);setEditor(null);setRunSuite("");setImpactPaths("");setImpactNote("");setDraft("");setSelectedCases([]);setError("");setMessage("");setReviewGaps([]);setReportPreview(null);
+    setTab(next);setMenu(false);setEditor(null);setRunSuite("");setImpactPaths("");setImpactRevision("");setImpactNote("");setDraft("");setSelectedCases([]);setError("");setMessage("");setReviewGaps([]);setReportPreview(null);
   }
   function changeProject(value:string) {
     setOverview(null);setProject(value);setOpened("");setRun(null);setFilter(defaultFilters);
@@ -456,7 +458,7 @@ export function CommercialWorkspace() {
             setDraft(JSON.stringify(cases,null,2));
             setReviewGaps(gaps);
             setMessage("Review the draft and approve each case you want to run.");
-          }}/><CoveragePanel key={project} project={project} request={request}/></>
+          }}/><CoveragePanel key={project} project={project} request={request}/><KnowledgePanel key={project} project={project} request={request}/></>
           : <Panel title="Choose a project"><Button onClick={()=>select("Projects")}>Open projects</Button></Panel>)}
 
         {isTests(tab) && <div className="cq-switcher" role="group" aria-label="Test type">
@@ -470,6 +472,7 @@ export function CommercialWorkspace() {
               onClick={()=>{setEditor(item);setSelectedCases([]);setRunSuite(string(item.id));setDraft(JSON.stringify(decode(item.cases),null,2));}}><strong>{item.name}</strong><span>{item.tag} · {item.kind}</span></button>)}
             {!suites.length && <p className="cq-muted">No suites yet. Start with a requirement or create a suite here.</p>}
           </Panel>}
+          {!draft && tab==="API Testing" && <ContractLab key={project} project={project} request={request}/>}
           {!draft && tab==="API Testing" && <details className="cq-panel cq-options"><summary>Import API requests</summary>
             <Form label="Load drafts" onSubmit={async(form)=>{
               const input=Object.fromEntries(form);
@@ -527,7 +530,8 @@ export function CommercialWorkspace() {
             {editor?.cases && <details className="cq-options"><summary>Intelligent regression selection</summary>
               <p className="cq-muted">Paste changed repository paths, one per line. An approved case may specify risk and affectedPaths in the advanced editor. Unknown changes and stateful workflows select the full approved suite.</p>
               <label className="cq-field">Changed paths<textarea rows={4} value={impactPaths} onChange={event=>setImpactPaths(event.target.value)} placeholder="src/inventory/service.ts"/></label>
-              <Button secondary onClick={()=>void act("impact-selection",{suiteId:editor.id,paths:impactPaths.split("\n").map(path=>path.trim()).filter(Boolean)}).then(result=>{setSelectedCases(result.caseIds);setRunSuite(string(editor.id));setImpactNote(result.reason);}).catch(()=>{})}>Recommend affected tests</Button>
+              <label className="cq-field">Indexed commit (optional)<input value={impactRevision} onChange={event=>setImpactRevision(event.target.value)} placeholder="Full snapshot commit SHA for import analysis"/></label>
+              <Button secondary onClick={()=>void act("impact-selection",{suiteId:editor.id,paths:impactPaths.split("\n").map(path=>path.trim()).filter(Boolean),revision:impactRevision.trim()||undefined}).then(result=>{setSelectedCases(result.caseIds);setRunSuite(string(editor.id));setImpactNote(result.reason);}).catch(()=>{})}>Recommend affected tests</Button>
               {impactNote && <p>{impactNote}</p>}
             </details>}
             {editor?.cases && <details><summary>Select approved cases for this run</summary><div className="cq-choices">

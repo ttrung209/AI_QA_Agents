@@ -100,3 +100,6 @@ When an existing proxy already terminates HTTPS, route the QA hostname to `127.0
 
 ## Intelligent Quality Engineering V2
 See [QA.AI V2 roadmap, CI configuration, rollout and rollback](QA-V2-ROADMAP.md). Use `QA_VERIFY_API_ONLY=1 npm run commercial:verify` for isolated HTTP/worker verification including the mocked AI evaluation. Run the full verification with Chromium for browser evidence.
+
+## QA.AI V3
+See [V3 roadmap and staged rollout](QA-V3-ROADMAP.md). Repository knowledge, local synthetic contract examples and provider usage are project-scoped. For an offline backup created by the manage tool, run `node --import tsx commercial/ops/verify-backup.ts BACKUP_DIRECTORY` to verify referenced evidence as well as SQLite integrity. This does not replace a restore test.
