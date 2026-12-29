@@ -1,0 +1,18 @@
+groups:
+  - name: qa_workspace
+    rules:
+      - alert: QAWorkspaceScrapeUnavailable
+        expr: up{job="qa_workspace"} == 0
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: "QA metrics scrape unavailable"}
+      - alert: QAWorkerHeartbeatLost
+        expr: qa_worker_ready{job="qa_workspace"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "QA worker heartbeat missing or stale"}
+      - alert: QAQueueDelayed
+        expr: qa_oldest_queued_run_age_seconds{job="qa_workspace",scope="live"} > 300
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: "Oldest live queued run is delayed"}

@@ -443,14 +443,19 @@ export function CommercialWorkspace() {
           <a href="/qa-guide/system-architecture.png"><img className="cq-architecture" src="/qa-guide/system-architecture.png"
             alt="Hosted demo architecture, test execution and configuration diagram"/></a>
         </Panel>}
-        {tab==="MCP setup" && <Panel title="Playwright MCP in Codex">
+        {tab==="MCP setup" && <><Panel title="Playwright MCP in Codex">
           <p>Open the repository as a trusted Codex project and start a new session. <code>.codex/config.toml</code> registers Playwright MCP with an isolated Chrome session.</p>
           <p>Use <code>$qa-document-test-design</code> for source-backed cases in Codex. MCP inspects browser pages, and the workspace worker runs approved suites.</p>
           <div className="cq-toolbar">
             <a className="cq-link" href="https://learn.chatgpt.com/docs/extend/mcp">Codex MCP documentation</a>
             <a className="cq-link" href="https://github.com/microsoft/playwright-mcp">Playwright MCP documentation</a>
           </div>
-        </Panel>}
+        </Panel><Panel title="Read-only QA evidence MCP">
+          <p>Connect an authorized local MCP host to a sanitized, read-only SQLite copy and one reviewed project. Tools return aggregate quality, repository index and AI usage evidence; they cannot run tests, edit data or change release settings.</p>
+          <p className="cq-muted">Local stdio, pinned MCP protocol 2025-11-25. Operator setup required; no remote MCP server is exposed.</p>
+          <pre className="cq-code">node commercial/ops/mcp-readonly.cjs</pre>
+          <p className="cq-muted">Configuration: QA_MCP_DB_PATH and QA_MCP_PROJECT_ID. See commercial/ops/MCP-READONLY.md in the repository.</p>
+        </Panel></>}
         {tab==="Skills" && (project ? <SkillsPanel key={project} project={project}/> :
           <Panel title="Select a project"><p>Select a project to manage its test design skill.</p></Panel>)}
 
