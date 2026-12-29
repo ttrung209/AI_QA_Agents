@@ -24,6 +24,7 @@ import { answerSchema, evaluateRepository, replaceSnapshot, removeSnapshot, retr
 import { syntheticData } from "@/lib/commercial/contract-lab";
 import { createReviewedDataset, recordReviewedComparison, reviewedHistory } from "@/lib/commercial/reviewed-eval";
 import { maintenanceSchema, proposeLocator } from "@/lib/commercial/maintenance";
+import { performanceEvidence } from "@/lib/commercial/performance-evidence";
 import { artifactDirectory } from "@/lib/commercial/runner";
 
 export const runtime = "nodejs";
@@ -94,6 +95,13 @@ export async function GET(request:Request,context:Context) {
       "SELECT * FROM ai_generation_events WHERE project_id=? ORDER BY created DESC LIMIT 100",project.id),
       evaluations:all<{results:string}>("SELECT * FROM ai_eval_runs WHERE project_id=? ORDER BY created DESC LIMIT 5",project.id)
         .map(run=>({...run,results:JSON.parse(run.results)}))});
+    if (action==="performance-evidence") {
+      requireAdmin(actor);
+      const input=z.object({environment:key,suite:key,baseline:z.string().regex(buildPattern),candidate:z.string().regex(buildPattern)}).parse({
+        environment:params.get("environment"),suite:params.get("suite"),baseline:params.get("baseline"),candidate:params.get("candidate"),
+      });
+      return json(performanceEvidence(project.id,Boolean(project.demo),input.environment,input.suite,input.baseline,input.candidate));
+    }
     if (action==="quality-gate") {
       const {environment,buildRef,suites}=z.object({environment:key,buildRef:z.string().regex(buildPattern),suites:z.array(key).min(1).max(100)}).parse({
         environment:params.get("environment"),buildRef:params.get("buildRef"),suites:params.getAll("suite"),
