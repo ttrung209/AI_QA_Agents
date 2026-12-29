@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Activity, ArrowRight, CheckCircle2, CircleAlert, GitCommitHorizontal, ShieldCheck } from "lucide-react";
+import { MaintenancePanel } from "./MaintenancePanel";
 import { ReviewedEvaluation } from "./ReviewedEvaluation";
 import type { FailureGroup } from "@/lib/commercial/failure-intelligence";
 import type { releaseGate } from "@/lib/commercial/quality-gate";
@@ -82,6 +83,7 @@ export function FailurePanel({project,request,onRun,onDefect}:{project:string;re
         </div>
       </details>)}
     </Section>
+    {data&&<MaintenancePanel project={project} failures={data.groups.flatMap(group=>group.evidence)} request={request}/>}
     <Section title="Flaky test candidates" icon={<Activity size={18}/>}>
       <p className="cq-muted">At least five comparable results with both passes and failures, matching environment, definition and profile. A candidate is not proof of flakiness.</p>
       {!data?.flaky.length && <p>No candidates with sufficient evidence.</p>}

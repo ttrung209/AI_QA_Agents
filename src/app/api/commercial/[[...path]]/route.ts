@@ -23,6 +23,7 @@ import { selectByImpact } from "@/lib/commercial/selection";
 import { answerSchema, evaluateRepository, replaceSnapshot, removeSnapshot, retrieve, snapshotInfo, recommendWithSnapshot } from "@/lib/commercial/knowledge";
 import { syntheticData } from "@/lib/commercial/contract-lab";
 import { createReviewedDataset, recordReviewedComparison, reviewedHistory } from "@/lib/commercial/reviewed-eval";
+import { maintenanceSchema, proposeLocator } from "@/lib/commercial/maintenance";
 import { artifactDirectory } from "@/lib/commercial/runner";
 
 export const runtime = "nodejs";
@@ -311,6 +312,12 @@ export async function POST(request:Request,context:Context) {
         const suite=get<{cases:string}>("SELECT cases FROM suites WHERE id=? AND project_id=?",details.suiteId,project.id);
         if (!suite) throw new CommercialError(404,"Suite not found.");
         result=details.revision?recommendWithSnapshot(project.id,JSON.parse(suite.cases),details.paths,details.revision):selectByImpact(JSON.parse(suite.cases),details.paths);break;
+      }
+      case "locator-maintenance": {
+        const {projectId:_,...payload}=input;
+        const details=maintenanceSchema.parse(payload);
+        throttle("maintenance:"+actor.id,10,60_000);
+        result=proposeLocator(readRun(project.id,details.runId),details);break;
       }
       case "correlated-defect": {
         const fingerprint=z.string().regex(/^[a-f0-9]{64}$/).parse(input.fingerprint);
