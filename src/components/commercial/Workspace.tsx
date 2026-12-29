@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Activity, BookOpen, CalendarClock, ClipboardList, FileText, FlaskConical, Gauge, Layers3, LogOut, Menu, Network, Plug, Plus, Settings2 } from "lucide-react";
 import type { Result, TestDefinition } from "@/lib/commercial/definitions";
+import { SecurityPosture } from "./SecurityPosture";
 import { PerformancePanel } from "./PerformancePanel";
 import { CoveragePanel, FailurePanel, GatePanel, AIMetricsPanel } from "./IntelligencePanels";
 import { KnowledgePanel, ContractLab } from "./KnowledgePanels";
@@ -642,7 +643,7 @@ export function CommercialWorkspace() {
         </Panel></>}
 
         {tab==="Reports" && <>
-          {project && overview && <><GatePanel key={project} project={project} request={request} environments={overview.environments.map(item=>({id:string(item.id),name:string(item.name)}))} suites={overview.suites.map(item=>({id:string(item.id),name:string(item.name)}))} onRun={openRun}/><PerformancePanel key={"perf:"+project} project={project} request={request} environments={overview.environments.map(item=>({id:string(item.id),name:string(item.name)}))} suites={overview.suites.map(item=>({id:string(item.id),name:string(item.name)}))}/><AIMetricsPanel key={project} project={project} request={request}/></>}
+          {project && overview && <><GatePanel key={project} project={project} request={request} environments={overview.environments.map(item=>({id:string(item.id),name:string(item.name)}))} suites={overview.suites.map(item=>({id:string(item.id),name:string(item.name)}))} onRun={openRun}/><PerformancePanel key={"perf:"+project} project={project} request={request} environments={overview.environments.map(item=>({id:string(item.id),name:string(item.name)}))} suites={overview.suites.map(item=>({id:string(item.id),name:string(item.name)}))}/><AIMetricsPanel key={project} project={project} request={request}/><SecurityPosture key={"security:"+project} project={project} request={request}/></>}
           {admin && project && <Panel title="Generate a quality report">
             <Form label="Generate draft PDF" onSubmit={async(form)=>{
               const kind=idOf(form,"kind");

@@ -25,6 +25,9 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - run: python3 -B commercial/ops/test_vps_release_verify.py
+      - run: bash -n commercial/ops/vps-release.sh
+      - run: node --check commercial/ops/public-smoke.cjs
       - run: npm run typecheck
       - run: node --import tsx --test commercial/tests/*.test.ts
       - run: npx playwright install --with-deps chromium
