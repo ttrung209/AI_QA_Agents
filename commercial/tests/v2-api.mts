@@ -16,6 +16,15 @@ async function read(path:string,expected=200) {
   const result=await response.json();assert.equal(response.status,expected,JSON.stringify(result));return result;
 }
 await read("session",401);
+const metricsUrl=origin+"/api/metrics";
+assert.equal((await fetch(metricsUrl)).status,401);
+assert.equal((await fetch(metricsUrl,{headers:{authorization:"Bearer "+"X".repeat(40)}})).status,401);
+const metrics=(await fetch(metricsUrl,{headers:{authorization:"Bearer "+process.env.QA_METRICS_TOKEN}}));
+assert.equal(metrics.status,200);
+assert.match(metrics.headers.get("content-type")??"",/text\/plain/);
+const metricText=await metrics.text();
+assert.match(metricText,/qa_worker_ready 1/);
+assert.ok(!metricText.includes(process.env.QA_METRICS_TOKEN!));
 await read("security-posture?project=00000000-0000-4000-8000-000000000001",401);
 await post("login",{email:process.env.QA_ADMIN_EMAIL,password:process.env.QA_ADMIN_PASSWORD});
 const demo=(await post("demo",{})).id;

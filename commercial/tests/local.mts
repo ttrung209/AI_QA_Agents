@@ -50,7 +50,7 @@ await new Promise<void>((resolve)=>portFinder.close(()=>resolve()));
 const origin=`http://127.0.0.1:${port}`;
 const env={...process.env,QA_DB_PATH:join(runtime,"workspace.sqlite"),QA_ARTIFACT_DIR:join(runtime,"artifacts"),
   QA_PUBLIC_ORIGIN:origin,QA_ADMIN_EMAIL:"admin@example.invalid",QA_ADMIN_PASSWORD:"local-fixture-only-Password",
-  QA_VERIFY_OUTPUT:output, QA_EXPECT_AI_DRAFT_STATUS:"200", QA_COMMERCIAL_AI_PROVIDER:"custom",
+  QA_VERIFY_OUTPUT:output, QA_METRICS_TOKEN:"metrics-fixture-only-abcdefghijklmnopqrstuvwxyz", QA_EXPECT_AI_DRAFT_STATUS:"200", QA_COMMERCIAL_AI_PROVIDER:"custom",
   AI_BASE_URL:`http://127.0.0.1:${providerPort}/v1`,AI_API_KEY:"fixture-only",AI_MODEL:"fixture",
   GEMINI_API_KEY:"",OPENAI_API_KEY:"",OPENROUTER_API_KEY:""};
 const web=spawn(process.execPath,["node_modules/next/dist/bin/next","start","-H","127.0.0.1","-p",String(port)],{env,stdio:"inherit"});
