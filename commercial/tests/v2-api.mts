@@ -99,6 +99,10 @@ assert.equal(detail.buildRef,"integration-build");
 const gate=await read(gatePath);
 assert.equal(gate.status,"FAIL");
 assert.equal(gate.releaseAllowed,false);
+const performance=await read("performance-evidence?"+scope+"&environment="+environment+"&suite="+suite+"&baseline=unknown-build&candidate=integration-build");
+assert.equal(performance.status,"UNKNOWN");assert.equal(performance.releaseAllowed,false);
+await read("performance-evidence?project="+other+"&environment="+environment+"&suite="+suite+"&baseline=unknown-build&candidate=integration-build",404);
+
 const {groups}=await read("failure-intelligence?"+scope);
 const inventory=groups.find((item:{title:string})=>item.title==="Invalid inventory data");
 assert.equal(inventory.evidence.length,1);

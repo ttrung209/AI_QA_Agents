@@ -86,6 +86,10 @@ test("V2 quality panels render on the active viewport and fail closed without a 
   await expect(page.getByRole("heading",{name:"Release quality gate"})).toBeVisible();
   await expect(page.getByRole("button",{name:"Evaluate release"})).toBeDisabled();
   await expect(page.getByRole("heading",{name:"AI quality & generation history"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Performance regression evidence"})).toBeVisible();
+  await page.getByText("Compare build timings",{exact:true}).click();
+  await expect(page.getByRole("button",{name:"Compare performance",exact:true})).toBeDisabled();
+
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   if(await toggle.isVisible())await toggle.click();
   await page.getByRole("button",{name:"Results",exact:true}).click();
