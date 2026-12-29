@@ -172,7 +172,7 @@ function getDefinitions(projectId:string,environmentId:string,suiteId:string) {
   return { environment,suite };
 }
 
-export function queueRun(projectId:string,environmentId:string,suiteId:string,selection:string[] = [], schedule?:Schedule, slot?:number, profiles:RunSnapshot["profiles"]=["desktop","mobile"]) {
+export function queueRun(projectId:string,environmentId:string,suiteId:string,selection:string[] = [], schedule?:Schedule, slot?:number, profiles:RunSnapshot["profiles"]=["desktop","mobile"], buildRef="") {
   const { environment,suite } = getDefinitions(projectId,environmentId,suiteId);
   const project = get<{ demo:number; status:string; customer_status:string }>(`SELECT c.demo,p.status,c.status customer_status
     FROM projects p JOIN customers c ON c.id=p.customer_id WHERE p.id=?`,projectId);
@@ -187,10 +187,21 @@ export function queueRun(projectId:string,environmentId:string,suiteId:string,se
   const kind = new Set(chosen.map((test)=>test.kind)).size === 1 ? chosen[0].kind : "both";
   const snapshot: RunSnapshot = { cases:chosen,environment,suiteName:suite.name,timeout:schedule?.timeout || 180,profiles };
   const runId = id();
-  const inserted = write(`INSERT OR IGNORE INTO runs(id,project_id,environment_id,suite_id,schedule_id,slot,kind,status,demo,snapshot,created)
-    VALUES (?,?,?,?,?,?,?,'Queued',?,?,?)`,runId,projectId,environmentId,suiteId,schedule?.id || null,slot || null,
-    kind,project.demo,JSON.stringify(snapshot),now());
+  const inserted = write(`INSERT OR IGNORE INTO runs(id,project_id,environment_id,suite_id,schedule_id,slot,kind,status,demo,snapshot,created,build_ref)
+    VALUES (?,?,?,?,?,?,?,'Queued',?,?,?,?)`,runId,projectId,environmentId,suiteId,schedule?.id || null,slot || null,
+    kind,project.demo,JSON.stringify(snapshot),now(),buildRef);
   return inserted.changes ? runId : null;
+}
+
+export function demoSpecification() {
+  const paths: Record<string,Record<string,{summary:string;responses:Record<string,{description:string}>}>> = {};
+  for (const test of demoApi.filter(test=>!test.path.includes("{{") && !test.path.includes("?"))) {
+    const statuses=test.assertions.filter(check=>check.kind==="status");
+    const operations=paths[test.path] ??= {};
+    const operation=operations[test.method.toLowerCase()] ??= {summary:test.name,responses:{}};
+    for (const check of statuses) operation.responses[String(check.value)]={description:test.name};
+  }
+  return JSON.stringify({openapi:"3.0.3",info:{title:"Demo Commerce",version:"1.0.0"},paths},null,2);
 }
 
 export function seedDemo(actor: Actor) {
@@ -201,8 +212,7 @@ export function seedDemo(actor: Actor) {
       timezone:"UTC",status:"trial",notes:"Synthetic customer and isolated checkout fixture." });
     write("UPDATE customers SET demo=1 WHERE id=?",customerId);
     const projectId = saveProject(actor,{ customerId,name:"E-commerce Quality Assurance",description:"Storefront, cart, orders and simulated payments.",website:"",api:"",
-      status:"active",minPassRate:95,specification:JSON.stringify({openapi:"3.0.3",info:{title:"Demo Commerce",version:"1.0.0"},
-        paths:Object.fromEntries(demoApi.filter((test)=>!test.path.includes("{{") && !test.path.includes("?")).map((test)=>[test.path,{[test.method.toLowerCase()]:{summary:test.name,responses:{200:{description:"Successful request"}}}}]))},null,2) });
+      status:"active",minPassRate:95,specification:demoSpecification() });
     const project = getProject(actor,projectId);
     const environmentId = saveEnvironment(project,{ projectId,name:"Isolated demo staging",kind:"staging",api:"",website:"",variables:{ SEEDED_DEFECT:"on" },allowWrites:true });
     const suiteId = saveSuite(project,{projectId,name:"Commerce regression",tag:"regression",kind:"both",cases:[...demoApi,...demoWeb]});

@@ -8,6 +8,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["playwright", "playwright-core", "pdfkit"],
   outputFileTracingIncludes: {
     "/api/commercial/[[...path]]": ["./commercial/migrations/*.sql"],
+    "/api/quality-ci": ["./commercial/migrations/*.sql"],
     "/api/commercial/health": ["./commercial/migrations/*.sql"],
   },
 };

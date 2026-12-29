@@ -15,7 +15,7 @@ export function reportData(project:Project,filters:Filters,approvedOnly = true) 
     AND (?='' OR environment_id=?) AND (?='' OR suite_id=?) AND (?='' OR kind IN (?,'both'))
     ORDER BY created DESC LIMIT 250`,project.id,project.demo,filters.from,filters.to,filters.environment || "",filters.environment || "",
     filters.suite || "",filters.suite || "",filters.kind || "",filters.kind || "");
-  const results = runs.flatMap((run) => {
+  const results = runs.filter(run=>["Passed","Failed"].includes(run.status)).flatMap((run) => {
     const snapshot = JSON.parse(run.snapshot) as RunSnapshot;
     const types = new Map(snapshot.cases.map((item)=>[item.id,item.kind]));
     return (JSON.parse(run.results) as Result[]).flatMap((result) => {
@@ -39,12 +39,13 @@ export function reportData(project:Project,filters:Filters,approvedOnly = true) 
     project.id,filters.environment||"",filters.environment||"",filters.suite||"",filters.suite||"",filters.kind||"",filters.kind||"").length;
   const incomplete=Boolean(runs[0] && !["Passed","Failed"].includes(runs[0].status));
   const readiness = critical ? "Not Ready" : passRate === null ? "Insufficient Evidence" : passRate < project.min_pass_rate ?
-    "Not Ready" : failed || incomplete ? "Ready with Risks" : "Ready";
+    "Not Ready" : failed || skipped || incomplete ? "Ready with Risks" : "Ready";
   const explanation = critical ? `${critical} approved critical defects remain open.` :
     passRate === null ? "No completed tests match this reporting period." : passRate < project.min_pass_rate ?
       `The pass rate is ${passRate}%. The project target is ${project.min_pass_rate}%.` : failed ?
         `The suite meets the ${project.min_pass_rate}% pass-rate target with ${failed} failed results that need review.` :
       incomplete ? "The latest execution did not finish with a test outcome." :
+        skipped ? "Some checks were skipped; review missing evidence." :
         `All executed tests passed. The project target is ${project.min_pass_rate}%.`;
   return {
     project:project.name,company:project.company,logo:project.logo.startsWith("data:image/png;base64,") ? project.logo : "",demo:Boolean(project.demo),from:filters.from,to:filters.to,

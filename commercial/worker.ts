@@ -54,6 +54,10 @@ async function tick() {
     catch { console.error("Worker heartbeat could not update the database."); }
   }, 4000);
   const results:Result[] = [];
+  const record=(result:Result)=>{
+    results.push(result);
+    write("UPDATE runs SET results=? WHERE id=? AND status='Running'",JSON.stringify(results),run.id);
+  };
   let error:string|null=null;
   let status="Passed";
   let fixture:Awaited<ReturnType<typeof startFixture>>|undefined;
@@ -68,17 +72,17 @@ async function tick() {
       for (const test of api) {
         signal.throwIfAborted();
         if (writes && results.some((item)=>item.status==="failed") && !run.demo) {
-          results.push({ id:test.id,name:test.name,status:"skipped",assertions:[],duration:0,message:"A preceding request in the workflow failed." });
+          record({ id:test.id,name:test.name,status:"skipped",assertions:[],duration:0,message:"A preceding request in the workflow failed." });
           continue;
         }
-        results.push(await runApi(test,snapshot.environment,vars,signal,fixture?.origin));
+        record(await runApi(test,snapshot.environment,vars,signal,fixture?.origin));
         if (!run.demo) await pause(250,undefined,{signal});
       }
     }
     const web=snapshot.cases.filter((item)=>item.kind==="web");
     if (web.length) {
       await runBrowser(run.id,web,snapshot.profiles || ["desktop","mobile"],snapshot.environment,signal,
-        run.demo ? ()=>startFixture(defect) : undefined,(result)=>results.push(result));
+        run.demo ? ()=>startFixture(defect) : undefined,record);
     }
     signal.throwIfAborted();
     if (results.some((item)=>item.status==="failed")) status="Failed";
@@ -103,9 +107,9 @@ async function tick() {
   if (!schedule) return;
   const safeRetry=run.demo || snapshot.cases.every((item)=>item.kind==="api" && item.method==="GET");
   if (safeRetry && ["Infrastructure Error","Timed Out"].includes(status) && run.attempt<schedule.retries) {
-    write(`INSERT OR IGNORE INTO runs(id,project_id,environment_id,suite_id,schedule_id,slot,attempt,kind,status,demo,snapshot,created)
-      VALUES(?,?,?,?,?,?,?,?,'Queued',?,?,?)`,id(),run.project_id,run.environment_id,run.suite_id,run.schedule_id,run.slot,
-      run.attempt+1,run.kind,run.demo,run.snapshot,now());
+    write(`INSERT OR IGNORE INTO runs(id,project_id,environment_id,suite_id,schedule_id,slot,attempt,kind,status,demo,snapshot,created,build_ref)
+      VALUES(?,?,?,?,?,?,?,?,'Queued',?,?,?,?)`,id(),run.project_id,run.environment_id,run.suite_id,run.schedule_id,run.slot,
+      run.attempt+1,run.kind,run.demo,run.snapshot,now(),run.build_ref??"");
   } else if (schedule.report && ["Passed","Failed"].includes(status)) {
     await createReport(project,`Scheduled regression report`,{from:run.created,to:now(),environment:run.environment_id,suite:run.suite_id});
   }

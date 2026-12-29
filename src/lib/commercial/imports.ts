@@ -30,7 +30,13 @@ export function importApi(format: "openapi" | "postman" | "curl", source: string
           continue;
         }
         const statuses = Object.keys(operation.responses || {}).filter((code) => /^\d{3}$/.test(code));
-        const status = Number(statuses.find((code) => code.startsWith("2")) || statuses[0] || 200);
+        if (!statuses.length) {
+          warnings.add(`${method} ${path}: no concrete response status; operation withheld rather than inventing an oracle.`);
+          continue;
+        }
+        const claimed=String(operation.summary||"").match(/\b(?:return|returns|respond|responds)(?: with)?(?: HTTP)? (\d{3})\b/i)?.[1];
+        if (claimed && !statuses.includes(claimed)) warnings.add(`${method} ${path}: summary and declared responses disagree (HTTP ${claimed}). Review before approval.`);
+        const status = Number(statuses.find((code) => code.startsWith("2")) || statuses[0]);
         const test = sample(operation.summary || operation.operationId || `${method} ${path}`, method, path.replace(/\{([A-Za-z_]\w*)\}/g, "{{var:$1}}"),status);
         const body = operation.requestBody?.content?.["application/json"]?.example;
         if (body !== undefined) test.body = body;

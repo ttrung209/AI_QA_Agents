@@ -9,6 +9,10 @@ const basicCase = {
   name,
   approved: z.boolean().default(false),
   sourceEvidence: z.string().min(1).max(600).optional(),
+  sourceVersion: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  requirementIds: z.array(z.string().regex(/^REQ-[a-f0-9]{12}$/)).max(30).optional(),
+  risk: z.enum(["critical","high","normal"]).optional(),
+  affectedPaths: z.array(z.string().min(1).max(240)).max(30).optional(),
 };
 
 export const assertionSchema = z.discriminatedUnion("kind", [
@@ -111,4 +115,5 @@ export interface Run {
   finished: number | null;
   results: string;
   error: string | null;
+  build_ref?: string;
 }
