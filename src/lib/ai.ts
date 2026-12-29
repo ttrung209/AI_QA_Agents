@@ -23,12 +23,20 @@ export function resolveAIConfig(headers: Headers) {
   return { provider, apiKey, model };
 }
 
-interface AIRequest {
+export type AIUsage={inputTokens:number|null;outputTokens:number|null;totalTokens:number|null};
+const tokenCount=(value:unknown)=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0?value:null;
+export function parseUsage(raw:unknown,provider:AIProvider):AIUsage{
+  const data=raw&&typeof raw==="object"?raw as Record<string,unknown>:{};
+  return provider==="gemini"?{inputTokens:tokenCount(data.promptTokenCount),outputTokens:tokenCount(data.candidatesTokenCount),totalTokens:tokenCount(data.totalTokenCount)}:
+    {inputTokens:tokenCount(data.prompt_tokens),outputTokens:tokenCount(data.completion_tokens),totalTokens:tokenCount(data.total_tokens)};
+}
+export interface AIRequest {
   provider: AIProvider;
   model: string;
   apiKey: string;
   systemInstruction: string;
   prompt: string;
+  onUsage?: (usage:AIUsage)=>void;
 }
 
 export async function callAIText(params: AIRequest, json = false): Promise<string> {
@@ -45,6 +53,7 @@ export async function callAIText(params: AIRequest, json = false): Promise<strin
         temperature: json ? 0.25 : 0.2,
       },
     });
+    params.onUsage?.(parseUsage(response.usageMetadata,provider));
     text = response.text;
   } else {
     const base = serverConfig()[provider].url;
@@ -65,6 +74,7 @@ export async function callAIText(params: AIRequest, json = false): Promise<strin
     });
     if (!response.ok) throw new Error(`${providers[provider]} returned HTTP ${response.status}. Check your key and model.`);
     const data = await response.json();
+    params.onUsage?.(parseUsage(data.usage,provider));
     text = data.choices?.[0]?.message?.content;
   }
   if (!text?.trim()) throw new Error("The AI provider returned an empty response.");
