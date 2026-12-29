@@ -109,6 +109,11 @@ test("V3 curated knowledge and local synthetic contract examples work responsive
   await page.getByRole("button",{name:"Find source evidence"}).click();
   await expect(page.getByText(/src\/stock.ts:1–1/)).toBeVisible();
   await expect(page.getByRole("button",{name:"Draft evidence-linked answer with AI"})).toBeDisabled();
+  await page.getByText("Evaluate retrieval against reviewed source paths",{exact:true}).click();
+  await page.getByLabel("Reviewed query set (JSON)",{exact:true}).fill(JSON.stringify([{query:"inventory",expectedPaths:["src/stock.ts"]}]));
+  await page.getByRole("button",{name:"Compare retrieval at k=6",exact:true}).click();
+  await expect(page.getByText("0.0% → 100.0%",{exact:true})).toBeVisible();
+
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   const toggle=page.getByRole("button",{name:"Toggle menu"});
   if(await toggle.isVisible())await toggle.click();

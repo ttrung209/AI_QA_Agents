@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import { z } from "zod";
 import { all, CommercialError, get, now, transaction, write } from "./db";
+import { evaluateRetrieval, hybridRankChunks, retrievalVersion } from "./hybrid-retrieval";
 import { selectByImpact } from "./selection";
 import type { TestDefinition } from "./definitions";
 
@@ -60,7 +61,13 @@ function filesFor(project:string){return all<SourceFile>("SELECT path,source FRO
 export function retrieve(project:string,query:string){
   const snapshot=get<Snapshot>("SELECT revision,created FROM repository_snapshots WHERE project_id=?",project);
   if(!snapshot)throw new CommercialError(404,"Upload a curated repository snapshot first.");
-  return {revision:snapshot.revision,chunks:rankChunks(filesFor(project),query)};
+  return {revision:snapshot.revision,chunks:hybridRankChunks(filesFor(project),query),retrievalVersion};
+}
+export function evaluateRepository(project:string,revision:string,input:unknown){
+  const snapshot=get<Snapshot>("SELECT revision,created FROM repository_snapshots WHERE project_id=?",project);
+  if(!snapshot||snapshot.revision!==revision.toLowerCase())throw new CommercialError(409,"Snapshot changed. Review expected paths for the current revision.");
+  try{return {revision:snapshot.revision,...evaluateRetrieval(filesFor(project),input,rankChunks)};}
+  catch{throw new CommercialError(422,"Invalid retrieval evaluation or expected path absent from this revision.");}
 }
 export const answerSchema=(chunks:SourceChunk[])=>z.object({
   findings:z.array(z.object({statement:z.string().min(1).max(600),refs:z.array(z.string().refine(ref=>chunks.some(c=>c.ref===ref),"Unknown source reference.")).min(1).max(6)})).max(6),
