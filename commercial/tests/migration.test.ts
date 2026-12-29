@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { db } from "../../src/lib/commercial/db";
+test("version 4 workspace is upgraded additively without discarding existing requirements",()=>{
+  const filename=join(mkdtempSync(join(tmpdir(),"qa-migration-")),"old.sqlite");
+  process.env.QA_DB_PATH=filename;
+  const old=new DatabaseSync(filename);
+  for(const name of ["001-commercial.sql","002-worker-health.sql","003-project-requirements.sql","004-project-skills.sql"])old.exec(readFileSync("commercial/migrations/"+name,"utf8"));
+  old.exec("PRAGMA user_version=4");
+  old.prepare("INSERT INTO customers VALUES (?,?,?,?,?,?,?,?,?,?)").run("old-owner","Owner","","","","","UTC","active","",0);
+  old.prepare("INSERT INTO projects VALUES (?,?,?,?,?,?,?,?,?,?)").run("old-project","old-owner","Preserved project","","","","active","2026-01-01",95,"");
+  old.prepare("INSERT INTO project_requirements VALUES (?,?)").run("old-project","Preserved requirement");
+  old.close();
+  const upgraded=db();
+  assert.equal((upgraded.prepare("PRAGMA user_version").get() as {user_version:number}).user_version,5);
+  assert.equal(upgraded.prepare("SELECT source FROM project_requirements WHERE project_id='old-project'").get()?.source,"Preserved requirement");
+  assert.equal(upgraded.prepare("PRAGMA integrity_check").get()?.integrity_check,"ok");
+  assert.ok(upgraded.prepare("SELECT name FROM sqlite_master WHERE name='ai_eval_runs'").get());
+});

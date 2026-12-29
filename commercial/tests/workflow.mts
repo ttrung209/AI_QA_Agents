@@ -35,7 +35,7 @@ async function waitForRun(client:APIRequestContext, project:string, id:string) {
 }
 
 await mkdir(output,{recursive:true});
-const browser=await chromium.launch();
+const browser=await chromium.launch(process.env.QA_CHROMIUM_EXECUTABLE ? {executablePath:process.env.QA_CHROMIUM_EXECUTABLE} : {});
 try {
   const desktop=await browser.newContext({viewport:{width:1440,height:1020},reducedMotion:"reduce"});
   const admin=await desktop.newPage();
@@ -134,7 +134,7 @@ try {
   const environment=data.environments[0].id;
   const suite=data.suites.find((item:{kind:string})=>item.kind==="both").id;
   const [kickoff,independent]=await Promise.all([
-    post(desktop.request,"run",{projectId:demo,environmentId:environment,suiteId:suite}),
+    post(desktop.request,"run",{projectId:demo,environmentId:environment,suiteId:suite,buildRef:"verification-demo-1"}),
     post(desktop.request,"run",{projectId:project,environmentId:secondEnv.id,suiteId:secondSuite.id}),
   ]);
   assert.notEqual(kickoff.id,independent.id);
@@ -146,6 +146,16 @@ try {
   const outcome=await waitForRun(desktop.request,demo,kickoff.id);
   assert.equal(outcome.status,"Failed");
   assert.equal(outcome.results.length,36);
+  const gate=await read(desktop.request,`quality-gate?project=${demo}&environment=${environment}&buildRef=verification-demo-1&suite=${suite}`);
+  assert.equal(gate.status,"FAIL");
+  assert.equal(gate.releaseAllowed,false);
+  const intelligence=await read(desktop.request,`failure-intelligence?project=${demo}`);
+  const inventory=intelligence.groups.find((group:{title:string})=>group.title==="Invalid inventory data");
+  assert.ok(inventory?.evidence.length>=3);
+  const grouped=await post(desktop.request,"correlated-defect",{projectId:demo,fingerprint:inventory.fingerprint});
+  assert.equal((await post(desktop.request,"correlated-defect",{projectId:demo,fingerprint:inventory.fingerprint})).id,grouped.id);
+  assert.ok((await read(desktop.request,`overview?project=${demo}`)).defects.find((item:{id:string;approved:number;evidence:unknown[]})=>item.id===grouped.id&&item.approved===0&&item.evidence.length>=3));
+
   assert.deepEqual(outcome.results.filter((item:{status:string})=>item.status==="failed").map((item:{id:string})=>item.id),
     ["api-stock","web-availability","web-availability"]);
   assert.equal((await waitForRun(desktop.request,demo,otherRun.id)).results.length,1);
@@ -233,15 +243,14 @@ try {
   await admin.getByRole("button",{name:"Tests",exact:true}).click();
   await admin.getByRole("button",{name:"API",exact:true}).click();
   await admin.getByRole("button",{name:/Commerce API regression/}).click();
-  await admin.getByText("Edit test steps and assertions",{exact:true}).click();
-  await admin.getByText("Open API request builder",{exact:true}).click();
+  await expect(admin.getByText("Open API request builder",{exact:true})).toBeVisible();
   await admin.getByRole("combobox",{name:/Request/}).selectOption("api-stock");
   await expect(admin.getByLabel("Relative URL")).toHaveValue("/products/mug");
   await admin.screenshot({path:join(output,"api-testing.png"),fullPage:false});
   await admin.getByRole("button",{name:"Results",exact:true}).click();
   await expect(admin.getByRole("heading",{name:"Execution history",exact:true})).toBeVisible();
   assert.equal(get<{integrity_check:string}>("PRAGMA integrity_check")?.integrity_check,"ok");
-  assert.equal(get<{user_version:number}>("PRAGMA user_version")?.user_version,4);
+  assert.equal(get<{user_version:number}>("PRAGMA user_version")?.user_version,5);
 
   console.log(JSON.stringify({result:"passed",run:kickoff.id,scheduledRun:scheduledRun.id,report,
     api:outcome.results.filter((item:{profile?:string})=>!item.profile).length,

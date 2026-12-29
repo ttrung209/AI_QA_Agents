@@ -76,3 +76,21 @@ test("redirects a signed-in admin from the retired assistant URL", async ({ page
   await page.getByRole("button",{name:"MCP setup",exact:true}).click();
   await expect(page.getByText("Playwright MCP in Codex",{exact:true})).toBeVisible();
 });
+
+test("V2 quality panels render on the active viewport and fail closed without a run", async ({page,baseURL})=>{
+  await openProjectRequirements(page,baseURL!);
+  await expect(page.getByRole("heading",{name:"Requirement traceability"})).toBeVisible();
+  const toggle=page.getByRole("button",{name:"Toggle menu"});
+  if(await toggle.isVisible())await toggle.click();
+  await page.getByRole("button",{name:"Reports",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Release quality gate"})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Evaluate release"})).toBeDisabled();
+  await expect(page.getByRole("heading",{name:"AI quality & generation history"})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  if(await toggle.isVisible())await toggle.click();
+  await page.getByRole("button",{name:"Results",exact:true}).click();
+  await page.getByRole("button",{name:"Defects",exact:true}).click();
+  await expect(page.getByRole("heading",{name:"Failure intelligence"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Flaky test candidates"})).toBeVisible();
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});

@@ -97,3 +97,6 @@ Before using company data, configure HTTPS, persistent storage, a supervised wor
 5. Set `QA_PUBLIC_ORIGIN=https://qaagent.minhstudy.com`, enable the HTTPS profile with `docker compose -f compose.production.yaml --profile https up -d`, and switch only the `qaagent` DNS record after preflight succeeds. Save the old Vercel record for DNS rollback. Verify the new hostname's HTTPS certificate, health, signin, worker and report download before using company data.
 
 When an existing proxy already terminates HTTPS, route the QA hostname to `127.0.0.1:3212` instead of starting the profile. Restarts and image upgrades should reuse the named volume. Keep backup copies beyond the host and use maintenance windows for upgrades that could interrupt running tests.
+
+## Intelligent Quality Engineering V2
+See [QA.AI V2 roadmap, CI configuration, rollout and rollback](QA-V2-ROADMAP.md). Use `QA_VERIFY_API_ONLY=1 npm run commercial:verify` for isolated HTTP/worker verification including the mocked AI evaluation. Run the full verification with Chromium for browser evidence.

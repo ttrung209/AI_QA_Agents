@@ -313,6 +313,7 @@ export async function runBrowser(runId: string, tests: WebCase[], profiles: ("de
   if (fixture) await mkdir(artifactDirectory(runId),{recursive:true,mode:0o700});
   const browser = await chromium.launch({
     timeout:15_000,
+    ...(process.env.QA_CHROMIUM_EXECUTABLE ? {executablePath:process.env.QA_CHROMIUM_EXECUTABLE} : {}),
     ...(fixture ? {} : {
       proxy:{server:"http://127.0.0.1:9",bypass:"<-loopback>"},
       args:["--disable-quic","--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
