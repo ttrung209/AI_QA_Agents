@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
 import { digest } from "../../src/lib/commercial/auth";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -258,3 +259,13 @@ try {
 } finally {
   await browser.close();
 }
+
+// Run the exact deployment smoke against the isolated fixture before operational use.
+const smoke=spawn(process.execPath,["commercial/ops/authenticated-smoke.cjs"],{
+  env:{...process.env,QA_SMOKE_MODE:"fixture",QA_SMOKE_ORIGIN:origin},
+  stdio:["pipe","inherit","inherit"],
+});
+smoke.stdin.end(email+"\n"+password+"\n");
+assert.equal(await new Promise<number>((resolve,reject)=>{
+  smoke.once("exit",code=>resolve(code??1));smoke.once("error",reject);
+}),0,"Authenticated deployment smoke failed on isolated fixture.");
