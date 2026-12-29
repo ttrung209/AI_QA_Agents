@@ -20,7 +20,7 @@ import { draftCorrelatedDefect, failureGroups, flakyCandidates } from "@/lib/com
 import { buildPattern, releaseGate } from "@/lib/commercial/quality-gate";
 import { datasetVersion, designPrompt, goldenCases, promptVersion, scoreGolden } from "@/lib/commercial/golden-eval";
 import { selectByImpact } from "@/lib/commercial/selection";
-import { answerSchema, replaceSnapshot, removeSnapshot, retrieve, snapshotInfo, recommendWithSnapshot } from "@/lib/commercial/knowledge";
+import { answerSchema, evaluateRepository, replaceSnapshot, removeSnapshot, retrieve, snapshotInfo, recommendWithSnapshot } from "@/lib/commercial/knowledge";
 import { syntheticData } from "@/lib/commercial/contract-lab";
 import { createReviewedDataset, recordReviewedComparison, reviewedHistory } from "@/lib/commercial/reviewed-eval";
 import { artifactDirectory } from "@/lib/commercial/runner";
@@ -278,6 +278,11 @@ export async function POST(request:Request,context:Context) {
         result={snapshot:replaceSnapshot(project.id,{revision:snapshot.revision,files:snapshot.files})};break;
       }
       case "repository-delete": {removeSnapshot(project.id);break;}
+      case "repository-retrieval-eval": {
+        const {revision,cases,k}=z.object({revision:z.string().regex(/^[a-f0-9]{40}([a-f0-9]{24})?$/i),cases:z.unknown(),k:z.number().int().min(1).max(10).default(6)}).parse(input);
+        throttle("retrieval-eval:"+actor.id,5,60_000);
+        result=evaluateRepository(project.id,revision,{cases,k});break;
+      }
       case "repository-search": {
         const query=z.string().trim().min(2).max(400).parse(input.query);
         result=retrieve(project.id,query);break;

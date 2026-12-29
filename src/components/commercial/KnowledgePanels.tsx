@@ -1,12 +1,16 @@
 "use client";
 import { useEffect,useState } from "react";
 import { BookOpen, FlaskConical } from "lucide-react";
+import type { evaluateRetrieval } from "@/lib/commercial/hybrid-retrieval";
 import type { SourceChunk } from "@/lib/commercial/knowledge";
 import type { syntheticData } from "@/lib/commercial/contract-lab";
 type Request=(path:string,body?:unknown)=>Promise<any>;
 type Snapshot={revision:string;created:number;paths:string[]};
 type Evidence={revision:string;chunks:SourceChunk[];findings?:{statement:string;refs:string[]}[];gaps?:string[];provider?:string;model?:string};
 export function KnowledgePanel({project,request}:{project:string;request:Request}){
+  return <KnowledgeWorkspace key={project} project={project} request={request}/>;
+}
+function KnowledgeWorkspace({project,request}:{project:string;request:Request}){
   const [snapshot,setSnapshot]=useState<Snapshot|null>(null);
   const [manifest,setManifest]=useState("");
   const [consent,setConsent]=useState(false);
@@ -54,7 +58,7 @@ export function KnowledgePanel({project,request}:{project:string;request:Request
       <button className="cq-button" type="submit" disabled={!!busy||query.trim().length<2}>{busy==="search"?"Searching…":"Find source evidence"}</button>
     </form>}
     {results&&<div className="cq-insight">
-      <p className="cq-muted cq-wrap">Lexical search · {results.chunks.length} excerpts · commit {results.revision.slice(0,12)}. This is not semantic vector search.</p>
+      <p className="cq-muted cq-wrap">Hybrid retrieval · {results.chunks.length} excerpts · commit {results.revision.slice(0,12)}. BM25 + local term/character vectors; not neural embeddings.</p>
       {!results.chunks.length&&<p>No matching source. Refine your query or add relevant files.</p>}
       {results.chunks.map((chunk,i)=><details key={chunk.ref} className="cq-test"><summary><strong className="cq-wrap">[{i+1}] {chunk.path}:{chunk.startLine}–{chunk.endLine}</strong></summary><pre className="cq-code">{chunk.text}</pre></details>)}
       {results.chunks.length>0&&<div className="cq-form">
@@ -65,8 +69,31 @@ export function KnowledgePanel({project,request}:{project:string;request:Request
       </div>}
       {results.findings&&<><h3>AI findings to review</h3><p className="cq-muted">{results.provider} / {results.model} · citations are validated, claims still require human verification.</p><ul>{results.findings.map((finding,i)=><li key={i}>{finding.statement} <strong>[{finding.refs.map(ref=>results.chunks.findIndex(c=>c.ref===ref)+1).join(", ")}]</strong></li>)}</ul>{results.gaps?.map((gap,i)=><p key={i} className="cq-wrap">Gap: {gap}</p>)}</>}
     </div>}
+    {snapshot&&<RetrievalEval key={snapshot.revision+":"+snapshot.created} project={project} revision={snapshot.revision} request={request}/>}
     {message&&<p role="status">{message}</p>}{error&&<p role="alert" className="cq-error">{error}</p>}
   </section>;
+}
+
+function RetrievalEval({project,revision,request}:{project:string;revision:string;request:Request}){
+  const [input,setInput]=useState("");
+  const [result,setResult]=useState<ReturnType<typeof evaluateRetrieval>|null>(null);
+  const [error,setError]=useState("");
+  const [busy,setBusy]=useState(false);
+  async function run(){
+    setBusy(true);setError("");setResult(null);
+    try{const cases=JSON.parse(input);setResult(await request("repository-retrieval-eval",{projectId:project,revision,cases,k:6}));}
+    catch(e){setError((e as Error).message);}finally{setBusy(false);}
+  }
+  return <details className="cq-options"><summary>Evaluate retrieval against reviewed source paths</summary>
+    <p className="cq-muted">Enter up to 25 reviewed queries and relevant paths from this exact snapshot. Local rank comparison, no provider calls. This measures path retrieval, not answer truth or semantic grounding.</p>
+    <label className="cq-field">Reviewed query set (JSON)<textarea className="cq-code" rows={5} maxLength={40000} placeholder={'[{"query":"inventory quantity","expectedPaths":["src/stock.ts"]}]'} value={input} onChange={e=>{setInput(e.target.value);setResult(null);}}/></label>
+    <button type="button" className="cq-button" disabled={busy||!input.trim()} onClick={run}>Compare retrieval at k=6</button>
+    {error&&<p role="alert" className="cq-error">{error}</p>}
+    {result&&<div className="cq-insight"><p>{result.count} reviewed queries · {result.version}</p>
+      <div className="cq-row"><span>Mean path recall@6 (lexical → hybrid)</span><strong>{(100*result.baseline.recall).toFixed(1)}% → {(100*result.hybrid.recall).toFixed(1)}%</strong></div>
+      <div className="cq-row"><span>MRR (lexical → hybrid)</span><strong>{result.baseline.mrr.toFixed(3)} → {result.hybrid.mrr.toFixed(3)}</strong></div>
+    </div>}
+  </details>;
 }
 
 const sampleSchema=JSON.stringify({type:"object",properties:{quantity:{type:"integer",minimum:1,maximum:10},note:{type:"string",minLength:1,maxLength:8}},required:["quantity"],additionalProperties:false},null,2);
