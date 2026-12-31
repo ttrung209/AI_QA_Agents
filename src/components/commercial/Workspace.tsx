@@ -134,6 +134,8 @@ export function CommercialWorkspace() {
   const [overview,setOverview]=useState<Overview|null>(null);
   const [filter,setFilter]=useState(defaultFilters);
   const [error,setError]=useState("");
+  const [overviewWarning,setOverviewWarning]=useState("");
+  const [runWarning,setRunWarning]=useState("");
   const [message,setMessage]=useState("");
   const [opened,setOpened]=useState("");
   const [run,setRun]=useState<RunDetail|null>(null);
@@ -175,8 +177,8 @@ export function CommercialWorkspace() {
     async function refresh() {
       try {
         const data=await request("overview?"+query());
-        if (alive) { setOverview(data); }
-      } catch (failure) { if (alive) setError((failure as Error).message); }
+        if (alive) { setOverview(data);setOverviewWarning(""); }
+      } catch (failure) { if (alive) setOverviewWarning("Workspace status is temporarily unavailable. Reconnecting; this does not mean your generation or execution failed."); }
     }
     void refresh();
     const interval=setInterval(refresh,3500);
@@ -188,8 +190,8 @@ export function CommercialWorkspace() {
     async function refresh() {
       try {
         const data=await request(`run/${opened}?project=${project}`);
-        if (alive) setRun(data);
-      } catch (failure) { if (alive) setError((failure as Error).message); }
+        if (alive) {setRun(data);setRunWarning("");}
+      } catch (failure) { if (alive) setRunWarning("Execution status connection interrupted. Reconnecting; the execution may still be running or already complete."); }
     }
     void refresh();
     const interval=setInterval(refresh,3000);
@@ -229,7 +231,7 @@ export function CommercialWorkspace() {
   }
   function changeProject(value:string) {
     try{if(session)sessionStorage.setItem("qaai.last-project:"+session.actor.id,value)}catch{}
-    setOverview(null);setProject(value);setOpened("");setRun(null);setFilter(defaultFilters);
+    setOverviewWarning("");setRunWarning("");setOverview(null);setProject(value);setOpened("");setRun(null);setFilter(defaultFilters);
     select(admin?"Quick test":"Overview");
   }
   function openRun(id:string) { setOpened(id);setRun(null);select("Test Results"); }
@@ -295,6 +297,7 @@ export function CommercialWorkspace() {
       <div className="cq-content">
         <div className="cq-heading"><h1>{heading}</h1>{Boolean(overview?.project.demo) && <span className="cq-pill">Demo data</span>}</div>
         {error && <p role="alert" className="cq-error">{error}</p>}
+        {(overviewWarning||runWarning)&&<p role="status" className="cq-muted">{overviewWarning||runWarning}</p>}
         {message && <p role="status" className="cq-muted">{message}</p>}
         {["Test Results","Bugs","Schedules"].includes(tab) && <div className="cq-switcher" role="group" aria-label="Run management">
           {([["Test Results","Executions"],["Bugs","Defects"],["Schedules","Schedules"]] as const).map(([target,label])=><button key={target} type="button" aria-pressed={tab===target} onClick={()=>select(target)}>{label}</button>)}

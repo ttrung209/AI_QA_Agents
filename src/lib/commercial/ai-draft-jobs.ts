@@ -10,6 +10,7 @@ import { designSkillSchema,readDesignDraft } from './design-skills';
 import { linkedDrafts,rememberRequirement } from './traceability';
 
 const providers=z.enum(['gemini','openai','openrouter']);
+export const draftCacheKey=(kind:string,skill:string,provider:string,model:string,source:string)=>digest(JSON.stringify([promptVersion,kind,skill,provider,model,source]));
 function masterKey(){
  const value=process.env.QA_AI_VAULT_KEY;
  if(!value || !/^[a-f0-9]{64}$/i.test(value))throw new CommercialError(503,'AI key storage is not configured on this server.');
@@ -41,9 +42,12 @@ export function removeCredential(actor:string,provider:unknown){
 }
 type Job={id:string;actor_id:string;project_id:string;source:string;kind:'api'|'web';skill:'functional'|'document-grounded';provider:AIRequest['provider'];model:string;encrypted_key:string|null;status:string;result:string|null;error:string|null;created:number;started:number|null;finished:number|null};
 export function draftJobStatus(actor:string,project:string){
- // A stopped web/worker is never silently retried against a paid provider.
- write("UPDATE ai_draft_jobs SET status='failed',encrypted_key=NULL,error='Generation was interrupted or exceeded its time limit. Review and generate again.',finished=? WHERE actor_id=? AND project_id=? AND status IN ('generating','validating') AND started<?",now(),actor,project,now()-300_000);
- const job=get<Job>('SELECT * FROM ai_draft_jobs WHERE actor_id=? AND project_id=? ORDER BY created DESC,rowid DESC LIMIT 1',actor,project);
+ // Polling is read-only unless the latest job really has expired.
+ let job=get<Job>('SELECT * FROM ai_draft_jobs WHERE actor_id=? AND project_id=? ORDER BY created DESC,rowid DESC LIMIT 1',actor,project);
+ if(job&&['generating','validating'].includes(job.status)&&job.started!==null&&job.started<now()-300_000){
+  write("UPDATE ai_draft_jobs SET status='failed',encrypted_key=NULL,error='Generation was interrupted or exceeded its time limit. Review and generate again.',finished=? WHERE id=? AND status IN ('generating','validating')",now(),job.id);
+  job=get<Job>('SELECT * FROM ai_draft_jobs WHERE id=?',job.id);
+ }
  return job ? {id:job.id,source:job.source,kind:job.kind,skill:job.skill,provider:job.provider,status:job.status,result:job.result?JSON.parse(job.result):null,error:job.error,created:job.created,started:job.started,finished:job.finished} : null;
 }
 export function enqueueDraft(actor:string,project:string,input:unknown,headers:Headers){
@@ -65,7 +69,12 @@ export function enqueueDraft(actor:string,project:string,input:unknown,headers:H
  transaction(()=>{
   if(get("SELECT id FROM ai_draft_jobs WHERE actor_id=? AND project_id=? AND status IN ('queued','generating','validating')",actor,project))return;
   const jobId=id();
-  write('INSERT INTO ai_draft_jobs(id,actor_id,project_id,source,kind,skill,provider,model,encrypted_key,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)',jobId,actor,project,parsed.source,parsed.kind,parsed.skill,config.provider,config.model,seal(config.apiKey!,jobId),'queued',now());
+  const cached=get<{cases:string}>('SELECT cases FROM ai_cache WHERE project_id=? AND digest=?',project,draftCacheKey(parsed.kind,parsed.skill,config.provider,config.model,parsed.source));
+  if(cached){
+   const draft=JSON.parse(cached.cases),timestamp=now(),sourceDigest=rememberRequirement(project,parsed.source);
+   write('INSERT INTO ai_draft_jobs(id,actor_id,project_id,source,kind,skill,provider,model,status,result,created,started,finished) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',jobId,actor,project,parsed.source,parsed.kind,parsed.skill,config.provider,config.model,'completed',cached.cases,timestamp,timestamp,timestamp);
+   write('INSERT INTO ai_generation_events VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id(),project,timestamp,config.provider,config.model,promptVersion,sourceDigest,parsed.kind,parsed.skill,'cache',0,draft.cases.length,parsed.skill==='document-grounded'?draft.cases.length:0,draft.gaps.length);
+  }else write('INSERT INTO ai_draft_jobs(id,actor_id,project_id,source,kind,skill,provider,model,encrypted_key,status,created) VALUES(?,?,?,?,?,?,?,?,?,?,?)',jobId,actor,project,parsed.source,parsed.kind,parsed.skill,config.provider,config.model,seal(config.apiKey!,jobId),'queued',now());
  });
  return draftJobStatus(actor,project);
 }
@@ -80,7 +89,7 @@ export async function processDraftJob(generate:typeof measuredAIJSON=measuredAIJ
  });
  if(!job)return;
  const started=now(),sourceDigest=rememberRequirement(job.project_id,job.source);
- const cacheKey=digest(JSON.stringify([promptVersion,job.kind,job.skill,job.provider,job.model,job.source]));
+ const cacheKey=draftCacheKey(job.kind,job.skill,job.provider,job.model,job.source);
  const record=(outcome:string,draft?:{cases:unknown[],gaps:string[]})=>write('INSERT INTO ai_generation_events VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',id(),job.project_id,started,job.provider,job.model,promptVersion,sourceDigest,job.kind,job.skill,outcome,now()-started,draft?.cases.length??0,job.skill==='document-grounded'?(draft?.cases.length??0):0,draft?.gaps.length??0);
  let phase='provider-error';
  try{

@@ -31,6 +31,15 @@ function script(text){execFileSync(process.execPath,['--import','tsx','--input-t
   assert.equal(await p.getByLabel('Requirement',{exact:true}).inputValue(),'Open /catalog and verify the heading Catalog.');
   const result=await context.request.get(origin+'/api/commercial/ai-draft-job?project='+project);assert.equal((await result.json()).job.id,jobId);
   const browserStorage=await p.evaluate(()=>JSON.stringify([localStorage,sessionStorage]));assert.ok(!browserStorage.includes(synthetic));
+  const disconnect=route=>route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({error:'Commercial workspace request failed. Verify the local setup.'})});
+  await p.route('**/api/commercial/ai-draft-job?project=*',disconnect);await p.getByText(/^Status connection interrupted/).waitFor();
+  assert.equal(await p.getByRole('alert').filter({hasText:'Commercial workspace request failed'}).count(),0);
+  await p.unroute('**/api/commercial/ai-draft-job?project=*',disconnect);
+  await p.getByText(/^Status connection interrupted/).waitFor({state:'hidden'});await p.getByRole('heading',{name:'AI draft ready',exact:true}).waitFor();
+  const finishedJob=(await (await context.request.get(origin+'/api/commercial/ai-draft-job?project='+project)).json()).job;
+  await p.route('**/api/commercial/ai-draft-job?project=*',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({job:{...finishedJob,status:'generating',result:null,finished:null}})}),{times:1});
+  await p.waitForResponse(r=>r.url().includes('/api/commercial/ai-draft-job?project='));await new Promise(r=>setTimeout(r,150));
+  assert.equal(await p.getByRole('heading',{name:'AI draft ready',exact:true}).isVisible(),true);
   await p.getByRole('button',{name:'Open generated draft',exact:true}).click();const text=p.getByLabel('Structured test cases');await p.getByText('Advanced JSON editor',{exact:true}).click();let draft=JSON.parse(await text.inputValue());draft[0].name='Edited retained draft';await text.fill(JSON.stringify(draft));
   await p.getByRole('button',{name:'Overview',exact:true}).click();await p.getByRole('button',{name:'Tests',exact:true}).click();await p.getByText('Advanced JSON editor',{exact:true}).click();assert.match(await text.inputValue(),/Edited retained draft/);
   await p.getByRole('button',{name:'Back to suites',exact:true}).click();await p.getByRole('button',{name:'New suite',exact:true}).waitFor();await p.getByRole('button',{name:'Overview',exact:true}).click();await p.getByRole('button',{name:'Tests',exact:true}).click();await p.getByText('Advanced JSON editor',{exact:true}).click();assert.match(await text.inputValue(),/Edited retained draft/);

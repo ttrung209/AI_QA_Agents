@@ -16,7 +16,7 @@ export async function measuredAIJSON<T>(project:string,operation:Operation,param
   const started=now();
   let usage:AIUsage={inputTokens:null,outputTokens:null,totalTokens:null},outcome="request-error";
   try{
-    const result=await callAIJSON<T>({...params,onUsage:value=>{usage=value;}});
+    const result=await callAIJSON<T>({...params,interactiveDraft:operation==="test-design",onUsage:value=>{usage=value;}});
     outcome="json-returned"; // Structural/semantic validation is tracked independently.
     return result;
   }finally{

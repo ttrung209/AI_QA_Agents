@@ -1,4 +1,4 @@
-import {quickSetup,quickTargets,quickRun} from '@/lib/commercial/quick-test';
+import {quickSetup,quickTargets,quickRun,quickEnvironment} from '@/lib/commercial/quick-test';
 import { credentialStatus,saveCredential,removeCredential,enqueueDraft,draftJobStatus } from "@/lib/commercial/ai-draft-jobs";
 import { AIProviderError } from "@/lib/ai-provider-error";
 import { readFile, stat } from "node:fs/promises";
@@ -41,7 +41,7 @@ function fail(error:unknown) {
   if (error instanceof CommercialError) return json({error:error.message},error.status);
   if (error instanceof z.ZodError) return json({error:error.issues[0]?.message || "Validation failed."},400);
   if (error instanceof SyntaxError) return json({error:"Enter valid JSON or a supported import document."},400);
-  return json({error:"Commercial workspace request failed. Verify the local setup."},500);
+  return json({error:"The workspace could not complete this request. Try again."},500);
 }
 
 async function body(request:Request) {
@@ -213,6 +213,7 @@ export async function POST(request:Request,context:Context) {
     let result:unknown={ok:true};
     if(action==="ai-draft-job")return json({job:enqueueDraft(actor.id,project.id,input,request.headers)},202);
     switch (action) {
+      case "quick-environment":return json(quickEnvironment(actor,project.id,input));
       case "quick-run": {
         throttle("runs:"+actor.id,10,60_000);
         return json(quickRun(actor,project.id,input));

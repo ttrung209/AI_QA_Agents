@@ -1,13 +1,14 @@
 "use client";
 import {useEffect,useRef,useState} from 'react';
+import {mergeDraftJob} from '@/lib/commercial/draft-progress';
 import type {TestDefinition} from '@/lib/commercial/definitions';
 type Kind='api'|'web';
 type Skill='document-grounded'|'functional';
 type Form={source:string;kind:Kind;skill:Skill;provider:string};
 type Job={id:string;source:string;kind:Kind;skill:Skill;provider:string;status:string;created:number;started:number|null;finished:number|null;error:string|null;result:{cases:TestDefinition[];gaps:string[]}|null};
 async function api(path:string,body?:unknown,headers:Record<string,string>={}){
- const res=await fetch('/api/commercial/'+path,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
- const data=await res.json();if(!res.ok)throw Error(data.error||'Request failed.');return data;
+ const res=await fetch('/api/commercial/'+path,body===undefined?{cache:'no-store',signal:AbortSignal.timeout(10_000)}:{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),signal:AbortSignal.timeout(15_000)});
+ const data=await res.json().catch(()=>({}));if(!res.ok)throw Error(data.error==='Commercial workspace request failed. Verify the local setup.'?'The workspace could not complete this request. Try again.':data.error||'Request failed.');return data;
 }
 export function RequirementsEditor({project,actor,onReview,quick=false}:{project:string;actor:string;quick?:boolean;onReview:(kind:Kind,cases:TestDefinition[],gaps:string[])=>void}){
  const key='qaai.requirement-form.v1:'+actor+':'+project;
@@ -15,22 +16,34 @@ export function RequirementsEditor({project,actor,onReview,quick=false}:{project
  const [ready,setReady]=useState(false),[keyValue,setKeyValue]=useState(''),[pending,setPending]=useState(false);
  const [saved,setSaved]=useState<string[]>([]),[vault,setVault]=useState(false),[job,setJob]=useState<Job|null>(null);
  const [error,setError]=useState(''),[message,setMessage]=useState(''),[clock,setClock]=useState(Date.now());
- const alive=useRef(false),edited=useRef(false);
+ const alive=useRef(false),edited=useRef(false),refreshRef=useRef<()=>void>(()=>{});
+ const [connection,setConnection]=useState(''),[lastChecked,setLastChecked]=useState(0);
+ function acceptJob(incoming:Job|null){setJob(previous=>mergeDraftJob(previous,incoming))}
  const working=job && ['queued','generating','validating'].includes(job.status);
  const locked=pending||Boolean(working);
  const update=(patch:Partial<Form>)=>{edited.current=true;if(patch.provider!==undefined)try{localStorage.setItem('qaai.ai-provider:'+actor,patch.provider)}catch{};setForm(previous=>{const next={...previous,...patch};try{sessionStorage.setItem(key,JSON.stringify(next))}catch{}return next})};
  useEffect(()=>{
-  alive.current=true;let active=true;
-  const timer=setInterval(()=>setClock(Date.now()),1000);
+  alive.current=true;let active=true,inFlight=false,timer:ReturnType<typeof setTimeout>|undefined;
+  const clockTimer=setInterval(()=>setClock(Date.now()),1000);
   let local:Partial<Form>={};try{local=JSON.parse(sessionStorage.getItem(key)||'{}');if(local.provider===undefined)local.provider=localStorage.getItem('qaai.ai-provider:'+actor)||''}catch{}
-  Promise.all([api('requirements?project='+project),api('skills?project='+project),api('ai-credentials'),api('ai-draft-job?project='+project)]).then(([req,skill,credentials,result])=>{
+  void Promise.allSettled([api('requirements?project='+project),api('skills?project='+project),api('ai-credentials')]).then(([req,skill,credentials])=>{
    if(!active)return;
-   if(!edited.current)setForm({source:typeof local.source==='string'?local.source:req.source,kind:quick?'web':local.kind==='api'?'api':'web',skill:local.skill==='functional'?'functional':local.skill==='document-grounded'?'document-grounded':skill.skill,provider:['gemini','openai','openrouter'].includes(local.provider||'')?local.provider!:''});
-   if(quick&&!edited.current&&!local.provider&&credentials.providers.length===1)setForm(previous=>({...previous,provider:credentials.providers[0].provider}));
-   setSaved(credentials.providers.map((p:{provider:string})=>p.provider));setVault(credentials.available);setJob(result.job);setReady(true);
-  }).catch(e=>{if(active){setError(e.message);setReady(true)}});
-  const poll=setInterval(()=>{void api('ai-draft-job?project='+project).then(data=>{if(active)setJob(data.job)}).catch(e=>{if(active)setError(e.message)})},2000);
-  return()=>{active=false;alive.current=false;clearInterval(poll);clearInterval(timer)};
+   const stored=credentials.status==='fulfilled'?credentials.value:{providers:[],available:false};
+   if(!edited.current)setForm({source:typeof local.source==='string'?local.source:req.status==='fulfilled'?req.value.source:'',kind:quick?'web':local.kind==='api'?'api':'web',skill:local.skill==='functional'?'functional':local.skill==='document-grounded'?'document-grounded':skill.status==='fulfilled'?skill.value.skill:'document-grounded',provider:['gemini','openai','openrouter'].includes(local.provider||'')?local.provider!:quick&&stored.providers.length===1?stored.providers[0].provider:''});
+   setSaved(stored.providers.map((p:{provider:string})=>p.provider));setVault(stored.available);setReady(true);
+   if([req,skill,credentials].some(r=>r.status==='rejected'))setError('Some settings could not be loaded. Your generation continues independently. Refresh this page to reload the settings.');
+  });
+  async function refresh(){
+   if(!active||inFlight)return;
+   if(timer)clearTimeout(timer);inFlight=true;
+   try{const data=await api('ai-draft-job?project='+project);if(active){acceptJob(data.job);setConnection('');setLastChecked(Date.now())}}
+   catch{if(active)setConnection('Status connection interrupted. This does not mean generation failed. Your job may still be running or already complete; reconnecting…')}
+   finally{inFlight=false;if(active)timer=setTimeout(()=>void refresh(),2000)}
+  }
+  const resume=()=>{if(document.visibilityState==='visible')void refresh()};
+  refreshRef.current=()=>void refresh();void refresh();
+  window.addEventListener('focus',resume);document.addEventListener('visibilitychange',resume);
+  return()=>{active=false;alive.current=false;if(timer)clearTimeout(timer);clearInterval(clockTimer);window.removeEventListener('focus',resume);document.removeEventListener('visibilitychange',resume)};
  },[project,key]);
  async function save(generate:boolean){
   if(locked)return;setPending(true);setError('');setMessage('');
@@ -40,7 +53,7 @@ export function RequirementsEditor({project,actor,onReview,quick=false}:{project
    if(generate){
     const headers:Record<string,string>={};if(form.provider){headers['x-ai-provider']=form.provider;if(keyValue.trim())headers['x-ai-api-key']=keyValue.trim()}
     const data=await api('ai-draft-job',{projectId:project,...form},headers);
-    if(alive.current){setJob(data.job);setMessage('Generation queued. You can leave this page and return to open the result.')}
+    if(alive.current){acceptJob(data.job);setConnection('');setLastChecked(Date.now());setMessage('');refreshRef.current()}
    }else if(alive.current)setMessage('Requirement saved to this project.');
   }catch(e){if(alive.current)setError((e as Error).message)}finally{if(alive.current)setPending(false)}
  }
@@ -81,7 +94,10 @@ export function RequirementsEditor({project,actor,onReview,quick=false}:{project
   {error&&<p role="alert" className="cq-error">{error}</p>}{message&&<p role="status">{message}</p>}
   {job&&<div className="cq-test" aria-label="AI generation progress">
    <h3>{working?'Generating AI draft':job.status==='completed'?'AI draft ready':'AI generation failed'}</h3>
-   <p role="status">{job.status} · {elapsed}s · {job.provider} · {job.kind}</p>
+   <p role="status">{connection?'Last known status: ':''}{job.status} · {elapsed}s · {job.provider} · {job.kind}</p>
+   {connection&&<div className="cq-connection" role="status"><p>{connection}</p><button className="cq-button secondary" type="button" onClick={()=>refreshRef.current()}>Check status now</button></div>}
+   {lastChecked>0&&<p className="cq-muted">Last checked {Math.max(0,Math.floor((clock-lastChecked)/1000))}s ago.</p>}
+   {job.status==='generating'&&elapsed>=30&&!connection&&<p className="cq-muted">The AI provider is taking longer than expected. The current request has a 75-second limit; QA.AI does not send automatic paid retries.</p>}
    {working?<><progress aria-label="AI generation activity" style={{width:'100%'}}/><ol className="cq-generation-stages">{['Queued','Waiting for AI provider','Validating output','Ready for review'].map((label,i)=><li key={label} aria-current={stage===i+1?'step':undefined}>{i+1<stage?'✓ ':stage===i+1?'→ ':''}{label}</li>)}</ol><p>You can switch pages or refresh. Return here to check this job. The provider does not report a reliable percentage.</p></>:null}
    {job.error&&<p role="alert" className="cq-error">{job.error}</p>}
    {job.result&&<><p>{job.result.cases.length} draft cases · {job.result.gaps.length} requirement gaps</p>{job.source!==form.source&&<p className="cq-muted">This result belongs to a previous requirement revision. Review the source before using it.</p>}

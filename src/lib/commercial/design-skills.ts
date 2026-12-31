@@ -11,7 +11,7 @@ export function projectDesignSkill(projectId: string): DesignSkill {
 }
 
 const browserDraft = webCaseSchema.refine(test => "steps" in test &&
-  test.steps.every(step => ["goto", "fill", "click", "visible", "text", "url", "attribute", "fieldVisible"].includes(step.action)));
+  test.steps.every(step => ["goto", "fill", "click", "visible", "text", "pageText", "url", "attribute", "fieldVisible"].includes(step.action)));
 
 function mentionsLiteral(evidence: string, value: string | number | boolean | null) {
   const text = String(value);
@@ -23,6 +23,7 @@ function supportsDraft(test: TestDefinition, evidence: string) {
   if (test.kind === "web") {
     if (!("steps" in test)) return false;
     return test.steps.every(step => {
+      if (step.action === "pageText") return evidence.includes(step.value);
       if (step.action === "fieldVisible") return evidence.includes(step.label);
       if (step.action === "attribute") return evidence.includes(step.label) && evidence.includes(step.name) && evidence.includes(step.value);
       if (step.action === "goto" || step.action === "url") return mentionsLiteral(evidence,step.path);

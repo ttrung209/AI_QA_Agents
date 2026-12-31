@@ -47,6 +47,7 @@ export const apiCaseSchema = z.object({
 const locator = z.object({ role:z.enum(["button","link","heading","textbox","checkbox","status","tab","region"]),name:z.string().min(1).max(140) });
 
 const webStep = z.discriminatedUnion("action", [
+  z.object({action:z.literal("pageText"),value:z.string().min(1).max(600)}),
   z.object({ action:z.literal("goto"), path:z.string().min(1).max(2048) }),
   z.object({ action:z.literal("url"), path:z.string().min(1).max(2048) }),
   z.object({ action:z.literal("fieldVisible"), label:field }),
@@ -60,7 +61,7 @@ const webStep = z.discriminatedUnion("action", [
 export const webCaseSchema = z.union([
   z.object({ ...basicCase,kind:z.literal("web"),scenario:z.enum(["login","search","details","cart","checkout","order","payment","history","refund","availability"]) }).strict(),
   z.object({ ...basicCase,kind:z.literal("web"),steps:z.array(webStep).min(2).max(35) }).strict().refine((test) =>
-    test.steps[0].action === "goto" && test.steps.some((step)=>["visible","text","url","attribute","fieldVisible"].includes(step.action)),
+    test.steps[0].action === "goto" && test.steps.some((step)=>["visible","text","pageText","url","attribute","fieldVisible"].includes(step.action)),
   "Browser cases must start with navigation and include an assertion."),
 ]);
 

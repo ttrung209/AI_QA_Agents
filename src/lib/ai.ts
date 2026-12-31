@@ -1,5 +1,5 @@
-import { providerFailure } from "./ai-provider-error";
-import { GoogleGenAI } from "@google/genai";
+import { providerFailure, AIProviderError } from "./ai-provider-error";
+import { GoogleGenAI, ThinkingLevel, type GenerateContentConfig } from "@google/genai";
 import { AIProvider } from "@/types/qa";
 import { providers } from "./settings";
 
@@ -38,6 +38,13 @@ export interface AIRequest {
   systemInstruction: string;
   prompt: string;
   onUsage?: (usage:AIUsage)=>void;
+  interactiveDraft?: boolean;
+}
+
+export const DRAFT_TIMEOUT_MS=75_000;
+export function draftGenerationConfig(model:string,sourceCharacters=Infinity):GenerateContentConfig {
+  return {httpOptions:{timeout:DRAFT_TIMEOUT_MS,retryOptions:{attempts:1}},abortSignal:AbortSignal.timeout(DRAFT_TIMEOUT_MS),
+    ...(/^gemini-3(?:[.-]|$).*flash/i.test(model)?{thinkingConfig:{thinkingLevel:/^gemini-3\.5-flash(?:-|$)/i.test(model)&&sourceCharacters<=6000?ThinkingLevel.MINIMAL:ThinkingLevel.LOW}}:{})};
 }
 
 export async function callAIText(params: AIRequest, json = false): Promise<string> {
@@ -51,7 +58,7 @@ export async function callAIText(params: AIRequest, json = false): Promise<strin
       config: {
         systemInstruction,
         responseMimeType: json ? "application/json" : "text/plain",
-        temperature: json ? 0.25 : 0.2,
+        ...(params.interactiveDraft ? draftGenerationConfig(model,prompt.length) : {temperature:json ? 0.25 : 0.2}),
       },
     });
     params.onUsage?.(parseUsage(response.usageMetadata,provider));
@@ -62,7 +69,7 @@ export async function callAIText(params: AIRequest, json = false): Promise<strin
     const response = await fetch(base.replace(/\/+$/, "") + "/chat/completions", {
       method: "POST",
       redirect: "error",
-      signal: AbortSignal.timeout(120000),
+      signal: AbortSignal.timeout(params.interactiveDraft ? DRAFT_TIMEOUT_MS : 120000),
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model,
@@ -87,7 +94,18 @@ export async function callAIText(params: AIRequest, json = false): Promise<strin
 }
 
 export async function callAIJSON<T>(params: AIRequest): Promise<T> {
-  const rawText = await callAIText(params, true);
+  let rawText:string;
+  try { rawText=await callAIText(params,true); }
+  catch(error){
+    if(params.interactiveDraft){
+      const item=error as {name?:string;status?:number;message?:string};
+      if(item.name==='TimeoutError'||item.name==='AbortError'||/timeout|timed out|aborted|deadline/i.test(item.message||''))
+        throw new AIProviderError(504,'timeout','The AI provider did not finish within 75 seconds. No draft was saved. You can retry when ready; QA.AI will not automatically send another paid request.');
+    }
+    const status=(error as {status?:number}).status;
+    if(params.provider==='gemini'&&typeof status==='number'&&status>=400&&status<=599)throw providerFailure(status,undefined);
+    throw error;
+  }
   // Strip accidental markdown code fences if present
   const cleaned = rawText
     .replace(/^```json\s*/i, "")

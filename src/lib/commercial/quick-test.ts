@@ -55,3 +55,15 @@ export function quickRun(actor:Actor,projectId:string,input:unknown){
   return {id:runId,suiteId};
  });
 }
+
+export function quickEnvironment(actor:Actor,projectId:string,input:unknown){
+ requireAdmin(actor);const project=getProject(actor,projectId);
+ const data=z.object({environmentId:z.string().uuid(),allowWrites:z.boolean(),captureEvidence:z.boolean()}).parse(input);
+ const previous=get<{id:string;name:string;kind:string;website:string;api:string;variables:string}>('SELECT * FROM environments WHERE project_id=? AND id=?',projectId,data.environmentId);
+ if(!previous)throw new CommercialError(404,'Environment not found.');
+ const variables=JSON.parse(previous.variables);
+ if(data.captureEvidence)variables.CAPTURE_BROWSER_EVIDENCE='true';else delete variables.CAPTURE_BROWSER_EVIDENCE;
+ saveEnvironment(project,environmentSchema.parse({...previous,projectId,variables,allowWrites:data.allowWrites}));
+ audit(actor.id,'quick-test.environment',projectId);
+ return {allowWrites:data.allowWrites,captureEvidence:data.captureEvidence};
+}

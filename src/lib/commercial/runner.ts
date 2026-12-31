@@ -277,6 +277,8 @@ async function functionalSteps(page:Page,test:Extract<WebCase,{steps:unknown}>,e
     } else if (step.action==="url") {
       const expected=resolveTarget(interpolate(step.path,variables,environment.id),environment.website || origin);
       await page.waitForURL(url=>url.href===expected.href);
+    } else if (step.action==="pageText") {
+      await page.getByText(step.value,{exact:false}).waitFor({state:"visible"});
     } else if (step.action==="fieldVisible") {
       await page.getByLabel(step.label,{exact:true}).waitFor({state:"visible"});
     } else if (step.action==="attribute") {
@@ -320,7 +322,7 @@ export async function startBrowserProxy(origin:string,addresses=(hostname:string
   return {server:"http://127.0.0.1:"+address.port,close:()=>{for(const socket of sockets)socket.destroy();server.close()}};
 }
 
-async function restrictContext(context:BrowserContext,origin:string,environment:Environment,signal:AbortSignal,proxyHttp:boolean) {
+async function restrictContext(context:BrowserContext,origin:string,environment:Environment,signal:AbortSignal,proxyHttp:boolean,onBlocked?:(reason:string)=>void) {
   await context.routeWebSocket("**/*",(socket)=>socket.close());
   await context.route("**/*",async (route) => {
     try {
@@ -331,6 +333,7 @@ async function restrictContext(context:BrowserContext,origin:string,environment:
       const method=req.method();
       if (!["GET","HEAD","POST","PUT","PATCH","DELETE"].includes(method) ||
           (!["GET","HEAD"].includes(method) && (!environment.allow_writes || !approvedOrigin(origin,true)))) {
+        onBlocked?.("Login or form submission was blocked: this environment is read-only. Enable login and form submissions for an approved sandbox, then run again.");
         return await route.abort();
       }
       const body=req.postDataBuffer() || undefined;
@@ -373,7 +376,10 @@ export async function runBrowser(runId: string, tests: WebCase[], profiles: ("de
         try {
           const context = await browser.newContext({ ...devices[profile === "desktop" ? "Desktop Chrome" : "Pixel 7"],serviceWorkers:"block" });
           try {
-            await restrictContext(context,origin,environment,signal,!fixture);
+            let blockedReason="";
+            let rejectBlocked:(reason:Error)=>void=()=>{};
+            const blocked=new Promise<never>((_,reject)=>{rejectBlocked=reject});
+            await restrictContext(context,origin,environment,signal,!fixture,reason=>{blockedReason=reason;rejectBlocked(new Error(reason))});
             if (capture) await context.tracing.start({screenshots:true,snapshots:true});
             const page = await context.newPage();
             page.setDefaultTimeout(fixture ? 3200 : 10_000);
@@ -385,7 +391,7 @@ export async function runBrowser(runId: string, tests: WebCase[], profiles: ("de
               if ("scenario" in test) {
                 await page.goto(origin);
                 await scenario(page,test.scenario);
-              } else await functionalSteps(page,test,environment,origin,step=>{failureStep=step});
+              } else await Promise.race([functionalSteps(page,test,environment,origin,step=>{failureStep=step}),blocked]);
               passed = true;
             } catch { /* record a failed functional assertion without retaining customer content */ }
             // Evidence collection has its own timeout and must not stop subsequent checks.
@@ -401,7 +407,7 @@ export async function runBrowser(runId: string, tests: WebCase[], profiles: ("de
               } catch { /* expose only evidence that was successfully written */ }
             }
             const result:Result={id:test.id,name:test.name,profile,status:passed ? "passed" : "failed",duration:Date.now()-started,
-              assertions:[{label:test.name,passed}],message:passed ? (capture && (!artifact || !trace) ? "Browser checks passed; some evidence could not be captured." : undefined) : "Step "+failureStep+" failed: an expected result was missing or a request was blocked. Check the selected target, permissions and locator.",
+              assertions:[{label:test.name,passed}],message:passed ? (capture && (!artifact || !trace) ? "Browser checks passed; some evidence could not be captured." : undefined) : blockedReason || "Step "+failureStep+" failed: an expected result was missing or a request was blocked. Check the selected target, permissions and locator.",
               artifact,trace};
             results.push(result);
             onResult?.(result);

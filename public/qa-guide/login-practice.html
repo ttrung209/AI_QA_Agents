@@ -12,7 +12,7 @@ AC-05: Submitting both fields empty shows Your username is invalid! and does not
 AC-06: After successful login, clicking Logout returns to /login and shows You logged out of the secure area!
 AC-07: In a fresh browser context with no authenticated session, opening /secure redirects to /login and shows You must login to view the secure area!
 
-Execution: Start each independent test in a fresh browser context. Negative tests must assert both the error message and absence of authenticated access. Ignore whitespace and the close icon in flash messages. Use stable labels or IDs (#username, #password), the Login button and Logout link.
+Execution: Start each independent test in a fresh browser context. Negative tests must assert both the error message and absence of authenticated access. Ignore whitespace and the close icon in flash messages. Use the Username and Password labels, the Login button and Logout link. Verify each expected message with pageText; no container role or accessible name for messages is specified.
 Traceability: Every test must cite an AC ID from this requirement. Generate executable browser steps and assertions. Keep unverified behavior as questions.
 Out of scope: password reset, registration, MFA, account lockout, rate limits, password policy and session expiry. These are unspecified. Do not invent requirements for them.
 Mobile: Run the same functional checks with the mobile profile. Visual perfection and minimum target sizes are not defined acceptance criteria.

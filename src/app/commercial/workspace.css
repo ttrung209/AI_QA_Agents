@@ -145,3 +145,4 @@
 
 @media(max-width:760px){.qt-target-strip{display:grid;grid-template-columns:46px minmax(0,1fr);gap:12px}.qt-target-strip>.cq-button{grid-column:2;justify-self:start;margin-left:0}.qt-target-strip .qt-eyebrow{white-space:nowrap}.qt-target-strip>div:nth-child(2){width:100%}}
 .qt-steps button:last-child .qt-step-arrow{display:none}
+.cq-connection{display:grid;gap:10px;border:1px solid #6b6038;background:#282719;color:#e7d99b;padding:12px;border-radius:9px;font-size:.84rem}.cq-connection>.cq-button{justify-self:start}

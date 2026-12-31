@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {mkdtempSync} from 'node:fs';import {join} from 'node:path';import {tmpdir} from 'node:os';
-import {quickSetup,quickRun,quickTargets} from '../../src/lib/commercial/quick-test';
+import {quickSetup,quickRun,quickTargets,quickEnvironment} from '../../src/lib/commercial/quick-test';
 import {get,all} from '../../src/lib/commercial/db';import {seedDemo} from '../../src/lib/commercial/project';
 test('Quick test reuses live setups; failed saves/runs roll back and approval/scope remain enforced',()=>{
  process.env.QA_DB_PATH=join(mkdtempSync(join(tmpdir(),'qa-quick-')),'db.sqlite');
@@ -15,6 +15,10 @@ test('Quick test reuses live setups; failed saves/runs roll back and approval/sc
  assert.equal(first.projectId,again.projectId);assert.equal(first.environmentId,again.environmentId);assert.equal(again.reused,true);
  assert.equal(count('projects'),1);assert.equal(count('environments'),1);
  assert.equal(get<{allow_writes:number}>('SELECT allow_writes FROM environments WHERE id=?',first.environmentId)!.allow_writes,1);
+ quickEnvironment(actor,first.projectId,{environmentId:first.environmentId,allowWrites:false,captureEvidence:false});
+ assert.equal(get<{allow_writes:number}>('SELECT allow_writes FROM environments WHERE id=?',first.environmentId)!.allow_writes,0);
+ assert.throws(()=>quickEnvironment(actor,first.projectId,{environmentId:'00000000-0000-4000-8000-000000000099',allowWrites:true,captureEvidence:true}));
+ quickEnvironment(actor,first.projectId,{environmentId:first.environmentId,allowWrites:true,captureEvidence:true});
  const testcase={id:'heading',name:'Heading visible',kind:'web',approved:false,steps:[{action:'goto',path:'/'},{action:'visible',target:{role:'heading',name:'Example'}}]};
  const payload={environmentId:first.environmentId,name:'Smoke',cases:[testcase]};
  assert.throws(()=>quickRun(actor,first.projectId,payload),/approve/);assert.equal(count('suites'),0);

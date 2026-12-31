@@ -37,6 +37,10 @@ test('saved keys are scoped, encrypted, removable; jobs persist and duplicate cl
  const completed=draftJobStatus(actor.id,project)!;assert.equal(completed.status,'completed');assert.equal(completed.result.cases.length,1);
  assert.equal(get<{encrypted_key:null}>('SELECT encrypted_key FROM ai_draft_jobs WHERE id=?',job.id)!.encrypted_key,null);
  assert.equal(draftJobStatus(actor.id,project)!.result.cases[0].approved,false);
+ const reuse=enqueueDraft(actor.id,project,input,headers)!;
+ assert.equal(reuse.status,'completed');assert.equal(reuse.result.cases.length,1);
+ assert.equal(get<{encrypted_key:null}>('SELECT encrypted_key FROM ai_draft_jobs WHERE id=?',reuse.id)!.encrypted_key,null);
+ await processDraftJob(generate);assert.equal(calls,1);
  removeCredential(actor.id,'openai');assert.equal(credentialStatus(actor.id).providers.length,0);
  assert.throws(()=>enqueueDraft(actor.id,project,input,headers),/Enter an API key/);
  const temporary=enqueueDraft(actor.id,project,{...input,source:'GET /different returns HTTP 200.'},new Headers({'x-ai-provider':'openai','x-ai-api-key':secret}))!;
