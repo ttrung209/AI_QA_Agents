@@ -303,14 +303,14 @@ export async function startBrowserProxy(origin:string,addresses=(hostname:string
   const approved=new URL(origin),sockets=new Set<Socket>();
   const server=createServer((_req,res)=>{res.writeHead(403);res.end()});
   server.on("connect",(req,client,head)=>{
-    const socket=client as Socket;sockets.add(socket);socket.on("close",()=>sockets.delete(socket));
+    const socket=client as Socket;socket.setNoDelay(true);sockets.add(socket);socket.on("close",()=>sockets.delete(socket));
     const reject=()=>{socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n")};
     if(req.url!==approved.hostname+":443" || sockets.size>64){reject();return}
     socket.on("error",()=>{});
     void addresses(approved.hostname).then(items=>{
       if(!items.length||items.some(item=>!publicAddress(item.address))){reject();return}
       const upstream=connect({host:items[0].address,port:443,family:items[0].family});
-      sockets.add(upstream);upstream.setTimeout(30000,()=>upstream.destroy());
+      upstream.setNoDelay(true);sockets.add(upstream);upstream.setTimeout(30000,()=>upstream.destroy());
       upstream.on("close",()=>{sockets.delete(upstream);socket.destroy()});
       socket.on("close",()=>upstream.destroy());
       upstream.on("error",()=>socket.destroy());
@@ -382,8 +382,8 @@ export async function runBrowser(runId: string, tests: WebCase[], profiles: ("de
             await restrictContext(context,origin,environment,signal,!fixture,reason=>{blockedReason=reason;rejectBlocked(new Error(reason))});
             if (capture) await context.tracing.start({screenshots:true,snapshots:true});
             const page = await context.newPage();
-            page.setDefaultTimeout(fixture ? 3200 : 10_000);
-            page.setDefaultNavigationTimeout(30_000);
+            page.setDefaultTimeout(fixture ? 3200 : 30_000);
+            page.setDefaultNavigationTimeout(60_000);
             const file = `${test.id}-${profile}`;
             let passed = false;
             let failureStep = 0;
