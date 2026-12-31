@@ -4,7 +4,7 @@ import { webCaseSchema, type TestDefinition, type WebCase } from "@/lib/commerci
 
 type Structured = Extract<WebCase,{steps:unknown}>;
 type Step = Structured["steps"][number];
-const roles=["button","link","heading","textbox","checkbox","status","tab"] as const;
+const roles=["button","link","heading","textbox","checkbox","status","tab","region"] as const;
 function newStep(action:Step["action"]):Step {
   switch(action) {
     case "goto":return {action,path:"/"};

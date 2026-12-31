@@ -44,7 +44,7 @@ export const apiCaseSchema = z.object({
   extract: z.record(key, field).optional(),
 }).strict().refine((test) => test.body === undefined || test.form === undefined, "Choose JSON or form data.");
 
-const locator = z.object({ role:z.enum(["button","link","heading","textbox","checkbox","status","tab"]),name:z.string().min(1).max(140) });
+const locator = z.object({ role:z.enum(["button","link","heading","textbox","checkbox","status","tab","region"]),name:z.string().min(1).max(140) });
 
 const webStep = z.discriminatedUnion("action", [
   z.object({ action:z.literal("goto"), path:z.string().min(1).max(2048) }),

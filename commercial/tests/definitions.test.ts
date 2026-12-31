@@ -73,3 +73,22 @@ test("document-backed drafts retain exact evidence and withhold unsupported case
   assert.equal(draft.cases[0].approved,false);
   assert.equal(draft.gaps.length,2);
 });
+
+test("browser drafts accept documented login fill/click and message-region assertions",()=>{
+ const source='Open /login. Fill Username with tomsmith and Password with SuperSecretPassword!, click Login, then verify region Messages contains You logged into a secure area!';
+ const testcase={id:'login-demo',name:'Demo login',kind:'web',approved:true,steps:[
+  {action:'goto',path:'/login'},
+  {action:'fill',label:'Username',value:'tomsmith'},
+  {action:'fill',label:'Password',value:'SuperSecretPassword!'},
+  {action:'click',target:{role:'button',name:'Login'}},
+  {action:'text',target:{role:'region',name:'Messages'},value:'You logged into a secure area!'},
+ ]};
+ for(const skill of ['functional','document-grounded'] as const){
+  const raw=skill==='functional'?{cases:[testcase]}:{cases:[{testcase,evidence:source}],gaps:[]};
+  const draft=readDesignDraft(raw,source,'web',skill);
+  assert.equal(draft.cases.length,1);assert.equal(draft.cases[0].approved,false);
+ }
+ const changed={...testcase,steps:testcase.steps.map(s=>s.action==='fill'?{...s,value:'invented'}:s)};
+ assert.equal(readDesignDraft({cases:[{testcase:changed,evidence:source}],gaps:[]},source,'web','document-grounded').cases.length,0);
+ assert.throws(()=>readDesignDraft({cases:[{...testcase,steps:[{action:'eval',script:'arbitrary'}]}]},source,'web','functional'),/runner schema/);
+});

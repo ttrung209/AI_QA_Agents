@@ -11,7 +11,7 @@ export function projectDesignSkill(projectId: string): DesignSkill {
 }
 
 const browserDraft = webCaseSchema.refine(test => "steps" in test &&
-  test.steps.every(step => ["goto", "visible", "text"].includes(step.action)));
+  test.steps.every(step => ["goto", "fill", "click", "visible", "text"].includes(step.action)));
 
 function mentionsLiteral(evidence: string, value: string | number | boolean | null) {
   const text = String(value);
@@ -24,7 +24,8 @@ function supportsDraft(test: TestDefinition, evidence: string) {
     if (!("steps" in test)) return false;
     return test.steps.every(step => {
       if (step.action === "goto") return mentionsLiteral(evidence,step.path);
-      if (step.action === "visible") return evidence.includes(step.target.name);
+      if (step.action === "fill") return evidence.includes(step.label) && (step.value==="" || mentionsLiteral(evidence,step.value));
+      if (step.action === "click" || step.action === "visible") return evidence.includes(step.target.name);
       if (step.action === "text") return evidence.includes(step.target.name) && evidence.includes(step.value);
       return false;
     });
@@ -41,10 +42,14 @@ function supportsDraft(test: TestDefinition, evidence: string) {
 
 export function readDesignDraft(raw: unknown, source: string, kind: "api" | "web", skill: DesignSkill) {
   const testcase = kind === "api" ? apiCaseSchema : browserDraft;
-  const invalid = () => new CommercialError(502, "The AI provider returned invalid test drafts. Try again with more specific requirements.");
+  const invalid = (error:z.ZodError) => {
+    // Only report schema paths, never provider values, prompts or credentials.
+    const paths=error.issues.slice(0,3).map(issue=>issue.path.map(part=>typeof part==="number"?part+1:String(part).replace(/[^a-zA-Z_]/g,"")).join(".")).join(", ");
+    return new CommercialError(502,"AI draft format does not match the runner schema"+(paths?" near "+paths:"")+". No cases were saved. Generate again; if this repeats, report this message.");
+  };
   if (skill === "functional") {
     const parsed = z.object({cases:z.array(testcase).min(1).max(40)}).safeParse(raw);
-    if (!parsed.success) throw invalid();
+    if (!parsed.success) throw invalid(parsed.error);
     return {cases:parsed.data.cases.map(test => ({...test,id:id(),approved:false})), gaps:[] as string[]};
   }
 
@@ -52,7 +57,7 @@ export function readDesignDraft(raw: unknown, source: string, kind: "api" | "web
     cases:z.array(z.object({testcase,evidence:z.string().trim().min(1).max(600)})).max(40),
     gaps:z.array(z.string().trim().min(1).max(600)).max(30),
   }).safeParse(raw);
-  if (!parsed.success) throw invalid();
+  if (!parsed.success) throw invalid(parsed.error);
 
   const cases: TestDefinition[] = [];
   const gaps = [...parsed.data.gaps];
