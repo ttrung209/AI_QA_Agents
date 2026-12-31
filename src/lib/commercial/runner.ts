@@ -388,13 +388,21 @@ export async function runBrowser(runId: string, tests: WebCase[], profiles: ("de
               } else await functionalSteps(page,test,environment,origin,step=>{failureStep=step});
               passed = true;
             } catch { /* record a failed functional assertion without retaining customer content */ }
+            // Evidence collection has its own timeout and must not stop subsequent checks.
+            let artifact:string|undefined,trace:string|undefined;
             if (capture) {
-              await page.screenshot({path:resolve(artifactDirectory(runId),file+".png")});
-              await context.tracing.stop({path:resolve(artifactDirectory(runId),file+".zip")});
+              try {
+                await page.screenshot({path:resolve(artifactDirectory(runId),file+".png"),timeout:10_000,animations:"disabled"});
+                artifact=file+".png";
+              } catch { /* preserve functional result even if rendering evidence times out */ }
+              try {
+                await context.tracing.stop({path:resolve(artifactDirectory(runId),file+".zip")});
+                trace=file+".zip";
+              } catch { /* expose only evidence that was successfully written */ }
             }
             const result:Result={id:test.id,name:test.name,profile,status:passed ? "passed" : "failed",duration:Date.now()-started,
-              assertions:[{label:test.name,passed}],message:passed ? undefined : "Step "+failureStep+" failed: an expected result was missing or a request was blocked. Check the selected target, permissions and locator.",
-              artifact:capture ? file+".png" : undefined,trace:capture ? file+".zip" : undefined};
+              assertions:[{label:test.name,passed}],message:passed ? (capture && (!artifact || !trace) ? "Browser checks passed; some evidence could not be captured." : undefined) : "Step "+failureStep+" failed: an expected result was missing or a request was blocked. Check the selected target, permissions and locator.",
+              artifact,trace};
             results.push(result);
             onResult?.(result);
           } finally { await context.close(); }
