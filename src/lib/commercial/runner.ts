@@ -278,6 +278,8 @@ async function functionalSteps(page:Page,test:Extract<WebCase,{steps:unknown}>,e
       const expected=resolveTarget(interpolate(step.path,variables,environment.id),environment.website || origin);
       await page.waitForURL(url=>url.href===expected.href,{waitUntil:"commit"});
     } else if (step.action==="pageText") {
+      // A same-URL form redirect may have committed while blocking scripts are still parsing the new document.
+      await page.waitForLoadState("domcontentloaded",{timeout:60_000});
       await page.getByText(step.value,{exact:false}).waitFor({state:"visible"});
     } else if (step.action==="fieldVisible") {
       await page.getByLabel(step.label,{exact:true}).waitFor({state:"visible"});
