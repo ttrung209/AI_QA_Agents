@@ -376,7 +376,7 @@ export async function runBrowser(runId: string, tests: WebCase[], profiles: ("de
             await restrictContext(context,origin,environment,signal,!fixture);
             if (capture) await context.tracing.start({screenshots:true,snapshots:true});
             const page = await context.newPage();
-            page.setDefaultTimeout(3200);
+            page.setDefaultTimeout(fixture ? 3200 : 10_000);
             page.setDefaultNavigationTimeout(30_000);
             const file = `${test.id}-${profile}`;
             let passed = false;
