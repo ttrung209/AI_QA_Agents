@@ -276,7 +276,7 @@ async function functionalSteps(page:Page,test:Extract<WebCase,{steps:unknown}>,e
       await page.goto(resolveTarget(interpolate(step.path,variables,environment.id),base).href,{waitUntil:"domcontentloaded"});
     } else if (step.action==="url") {
       const expected=resolveTarget(interpolate(step.path,variables,environment.id),environment.website || origin);
-      await page.waitForURL(url=>url.href===expected.href);
+      await page.waitForURL(url=>url.href===expected.href,{waitUntil:"commit"});
     } else if (step.action==="pageText") {
       await page.getByText(step.value,{exact:false}).waitFor({state:"visible"});
     } else if (step.action==="fieldVisible") {
