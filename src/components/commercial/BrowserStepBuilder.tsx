@@ -7,7 +7,9 @@ type Step = Structured["steps"][number];
 const roles=["button","link","heading","textbox","checkbox","status","tab","region"] as const;
 function newStep(action:Step["action"]):Step {
   switch(action) {
-    case "goto":return {action,path:"/"};
+    case "goto":case "url":return {action,path:"/"};
+    case "fieldVisible":return {action,label:""};
+    case "attribute":return {action,label:"",name:"type",value:"password"};
     case "fill":return {action,label:"",value:""};
     case "text":return {action,target:{role:"heading",name:""},value:""};
     default:return {action,target:{role:"button",name:""}};
@@ -38,8 +40,10 @@ export function BrowserStepBuilder({cases,onChange}:{cases:TestDefinition[];onCh
       {current.steps.map((step,index)=>{
         const replace=(value:Step)=>update({...current,steps:current.steps.map((item,i)=>i===index?value:item)});
         return <div className="cq-test cq-form" key={index}><div className="cq-row"><strong>Step {index+1}</strong><button type="button" className="cq-link" onClick={()=>update({...current,steps:current.steps.filter((_,i)=>i!==index)})}>Remove step</button></div>
-          <label className="cq-field">Action<select value={step.action} onChange={e=>replace(newStep(e.target.value as Step["action"]))}>{["goto","click","fill","visible","text"].map(action=><option key={action}>{action}</option>)}</select></label>
-          {step.action==="goto"?<label className="cq-field">Relative path<input value={step.path} onChange={e=>replace({...step,path:e.target.value})}/></label>:
+          <label className="cq-field">Action<select value={step.action} onChange={e=>replace(newStep(e.target.value as Step["action"]))}>{["goto","click","fill","visible","text","url","fieldVisible","attribute"].map(action=><option key={action}>{action}</option>)}</select></label>
+          {(step.action==="goto"||step.action==="url")?<label className="cq-field">Relative path<input value={step.path} onChange={e=>replace({...step,path:e.target.value})}/></label>:
+            step.action==="fieldVisible"?<label className="cq-field">Field label<input value={step.label} onChange={e=>replace({...step,label:e.target.value})}/></label>:
+            step.action==="attribute"?<div className="cq-fields"><label className="cq-field">Field label<input value={step.label} onChange={e=>replace({...step,label:e.target.value})}/></label><label className="cq-field">Expected type<input value={step.value} onChange={e=>replace({...step,value:e.target.value})}/></label></div>:
             step.action==="fill"?<div className="cq-fields"><label className="cq-field">Field label<input value={step.label} onChange={e=>replace({...step,label:e.target.value})}/></label><label className="cq-field">Value<input value={step.value} onChange={e=>replace({...step,value:e.target.value})}/></label></div>:
               <div className="cq-fields"><label className="cq-field">Accessible role<select value={step.target.role} onChange={e=>replace({...step,target:{...step.target,role:e.target.value as typeof roles[number]}})}>{roles.map(role=><option key={role}>{role}</option>)}</select></label><label className="cq-field">Accessible name<input value={step.target.name} onChange={e=>replace({...step,target:{...step.target,name:e.target.value}})}/></label>{step.action==="text"&&<label className="cq-field">Expected text<input value={step.value} onChange={e=>replace({...step,value:e.target.value})}/></label>}</div>}
         </div>;

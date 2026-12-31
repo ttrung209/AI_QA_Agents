@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import { connect, type Socket } from "node:net";
 import { lookup } from "node:dns";
 import { request } from "node:https";
 import { mkdir } from "node:fs/promises";
@@ -258,21 +260,64 @@ export function artifactDirectory(runId: string) {
   return resolve(process.env.QA_ARTIFACT_DIR || ".commercial/artifacts",runId);
 }
 
-async function functionalSteps(page:Page,test:Extract<WebCase,{steps:unknown}>,environment:Environment,origin:string) {
+// Font icon glyphs may be included in accessible button names. Match the complete
+// requested text, allowing only surrounding whitespace/private-use icon glyphs.
+export function accessibleName(name:string) {
+  const escaped=name.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  return new RegExp("^[\\s\\uE000-\\uF8FF]*"+escaped+"[\\s\\uE000-\\uF8FF]*$");
+}
+
+async function functionalSteps(page:Page,test:Extract<WebCase,{steps:unknown}>,environment:Environment,origin:string,onStep?:(index:number)=>void) {
   const variables=Object.assign(Object.create(null),JSON.parse(environment.variables)) as Record<string,string>;
-  for (const step of test.steps) {
+  for (const [index,step] of test.steps.entries()) {
+    onStep?.(index+1);
     if (step.action==="goto") {
       const base=environment.website || origin;
       await page.goto(resolveTarget(interpolate(step.path,variables,environment.id),base).href);
+    } else if (step.action==="url") {
+      const expected=resolveTarget(interpolate(step.path,variables,environment.id),environment.website || origin);
+      await page.waitForURL(url=>url.href===expected.href);
+    } else if (step.action==="fieldVisible") {
+      await page.getByLabel(step.label,{exact:true}).waitFor({state:"visible"});
+    } else if (step.action==="attribute") {
+      const field=page.getByLabel(step.label,{exact:true});
+      await field.waitFor({state:"visible"});
+      if(await field.getAttribute(step.name)!==step.value)throw new Error("Field attribute mismatch.");
     } else if (step.action==="fill") {
       await page.getByLabel(step.label,{exact:true}).fill(interpolate(step.value,variables,environment.id,true));
     } else {
-      const target=page.getByRole(step.target.role,{name:step.target.name,exact:true});
+      const target=page.getByRole(step.target.role,{name:accessibleName(step.target.name)});
       if (step.action==="click") await target.click();
       else if (step.action==="visible") await target.waitFor();
       else if (step.action==="text") await target.filter({hasText:step.value}).waitFor();
     }
   }
+}
+
+/** A single-origin HTTPS CONNECT proxy. Resolve before dialing and pin each tunnel to a public address.
+ * Chromium handles TLS, cookies and redirects; no redirects can open another origin through this proxy.
+ */
+export async function startBrowserProxy(origin:string,addresses=(hostname:string)=>new Promise<{address:string;family:number}[]>((yes,no)=>lookup(hostname,{all:true},(error,items)=>error?no(error):yes(items)))) {
+  const approved=new URL(origin),sockets=new Set<Socket>();
+  const server=createServer((_req,res)=>{res.writeHead(403);res.end()});
+  server.on("connect",(req,client,head)=>{
+    const socket=client as Socket;sockets.add(socket);socket.on("close",()=>sockets.delete(socket));
+    const reject=()=>{socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n")};
+    if(req.url!==approved.hostname+":443" || sockets.size>64){reject();return}
+    socket.on("error",()=>{});
+    void addresses(approved.hostname).then(items=>{
+      if(!items.length||items.some(item=>!publicAddress(item.address))){reject();return}
+      const upstream=connect({host:items[0].address,port:443,family:items[0].family});
+      sockets.add(upstream);upstream.setTimeout(30000,()=>upstream.destroy());
+      upstream.on("close",()=>{sockets.delete(upstream);socket.destroy()});
+      socket.on("close",()=>upstream.destroy());
+      upstream.on("error",()=>socket.destroy());
+      upstream.on("connect",()=>{socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");if(head.length)upstream.write(head);upstream.pipe(socket);socket.pipe(upstream)});
+    }).catch(reject);
+  });
+  await new Promise<void>((yes,no)=>{server.once("error",no);server.listen(0,"127.0.0.1",()=>{server.off("error",no);yes()})});
+  const address=server.address() as {port:number};
+  return {server:"http://127.0.0.1:"+address.port,close:()=>{for(const socket of sockets)socket.destroy();server.close()}};
 }
 
 async function restrictContext(context:BrowserContext,origin:string,environment:Environment,signal:AbortSignal,proxyHttp:boolean) {
@@ -290,16 +335,8 @@ async function restrictContext(context:BrowserContext,origin:string,environment:
       }
       const body=req.postDataBuffer() || undefined;
       if (body && body.length>65_536) return await route.abort();
-      const allowed = ["accept","accept-language","content-type","cookie","authorization","origin","referer","user-agent"];
-      const requestHeaders=Object.fromEntries(Object.entries(await req.allHeaders()).filter(([key])=>allowed.includes(key)));
-      requestHeaders["accept-encoding"]="identity";
-      if (body) requestHeaders["content-length"]=String(body.length);
-      const result=await httpsResponse(url,method,requestHeaders,body,AbortSignal.any([signal,AbortSignal.timeout(8000)]),2_000_000);
-      if (result.status>=300 && result.status<400 &&
-          (!result.headers.location || new URL(result.headers.location,url).origin!==origin)) return await route.abort();
-      const denied=["connection","transfer-encoding","keep-alive","strict-transport-security","alt-svc","content-length"];
-      const headers=Object.fromEntries(Object.entries(result.headers).filter(([key])=>!denied.includes(key)));
-      await route.fulfill({status:result.status,headers,body:result.body});
+      // Every initial request is checked here. Redirect connections remain confined by the proxy.
+      await route.continue();
     } catch {
       await route.abort().catch(()=>{});
     }
@@ -310,15 +347,19 @@ export async function runBrowser(runId: string, tests: WebCase[], profiles: ("de
     environment:Environment, signal: AbortSignal, fixture?: () => Promise<{origin:string;close:()=>void}>, onResult?: (result:Result)=>void) {
   const approved=fixture ? "" : approvedOrigin(environment.website,Boolean(environment.allow_writes));
   if (!fixture && !approved) throw new CommercialError(422,"The browser target is not approved.");
-  if (fixture) await mkdir(artifactDirectory(runId),{recursive:true,mode:0o700});
-  const browser = await chromium.launch({
+  const capture=Boolean(fixture) || JSON.parse(environment.variables).CAPTURE_BROWSER_EVIDENCE==="true";
+  if (capture) await mkdir(artifactDirectory(runId),{recursive:true,mode:0o700});
+  const proxy=fixture?undefined:await startBrowserProxy(approved!);
+  let browser;
+  try { browser = await chromium.launch({
     timeout:15_000,
     ...(process.env.QA_CHROMIUM_EXECUTABLE ? {executablePath:process.env.QA_CHROMIUM_EXECUTABLE} : {}),
     ...(fixture ? {} : {
-      proxy:{server:"http://127.0.0.1:9",bypass:"<-loopback>"},
+      proxy:{server:proxy!.server,bypass:"<-loopback>"},
       args:["--disable-quic","--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
     }),
   });
+  } catch(error) {proxy?.close();throw error}
   const abort = () => void browser.close().catch(() => {});
   signal.addEventListener("abort",abort,{once:true});
   const results: Result[] = [];
@@ -333,26 +374,27 @@ export async function runBrowser(runId: string, tests: WebCase[], profiles: ("de
           const context = await browser.newContext({ ...devices[profile === "desktop" ? "Desktop Chrome" : "Pixel 7"],serviceWorkers:"block" });
           try {
             await restrictContext(context,origin,environment,signal,!fixture);
-            if (fixture) await context.tracing.start({screenshots:true,snapshots:true});
+            if (capture) await context.tracing.start({screenshots:true,snapshots:true});
             const page = await context.newPage();
             page.setDefaultTimeout(3200);
             page.setDefaultNavigationTimeout(12_000);
             const file = `${test.id}-${profile}`;
             let passed = false;
+            let failureStep = 0;
             try {
               if ("scenario" in test) {
                 await page.goto(origin);
                 await scenario(page,test.scenario);
-              } else await functionalSteps(page,test,environment,origin);
+              } else await functionalSteps(page,test,environment,origin,step=>{failureStep=step});
               passed = true;
             } catch { /* record a failed functional assertion without retaining customer content */ }
-            if (fixture) {
+            if (capture) {
               await page.screenshot({path:resolve(artifactDirectory(runId),file+".png")});
               await context.tracing.stop({path:resolve(artifactDirectory(runId),file+".zip")});
             }
             const result:Result={id:test.id,name:test.name,profile,status:passed ? "passed" : "failed",duration:Date.now()-started,
-              assertions:[{label:test.name,passed}],message:passed ? undefined : "The page did not show an expected result, or a request could not complete.",
-              artifact:fixture ? file+".png" : undefined,trace:fixture ? file+".zip" : undefined};
+              assertions:[{label:test.name,passed}],message:passed ? undefined : "Step "+failureStep+" failed: an expected result was missing or a request was blocked. Check the selected target, permissions and locator.",
+              artifact:capture ? file+".png" : undefined,trace:capture ? file+".zip" : undefined};
             results.push(result);
             onResult?.(result);
           } finally { await context.close(); }
@@ -360,5 +402,5 @@ export async function runBrowser(runId: string, tests: WebCase[], profiles: ("de
       }
     }
     return results;
-  } finally { signal.removeEventListener("abort",abort); await browser.close(); }
+  } finally { signal.removeEventListener("abort",abort); await browser.close();proxy?.close(); }
 }

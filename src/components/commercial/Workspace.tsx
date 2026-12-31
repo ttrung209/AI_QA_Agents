@@ -250,7 +250,7 @@ export function CommercialWorkspace() {
     if (!suites.length) return <p className="cq-muted">Add a test suite below to start a run.</p>;
     const selectedSuite=suites.find(item=>item.id===(runSuite||editor?.id))??suites[0];
     const browser=selectedSuite.kind!=="api";
-    return <Form label={selectedCases.length ? "Run selected cases" : "Run suite"} onSubmit={(form)=>runForm(form,selectedCases)}>
+    return <><p className="cq-muted">{overview?.project.demo?"DEMO MODE: runs the internal Commerce simulator. External website URLs are ignored. Create a separate project for a real website.":"LIVE TARGET: runs against the selected environment's approved website/API URL."}</p><Form label={selectedCases.length ? "Run selected cases" : "Run suite"} onSubmit={(form)=>runForm(form,selectedCases)}>
       <div className="cq-fields">
         <label className="cq-field">Environment<select name="environment">{overview.environments.map((item)=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}</select></label>
         <label className="cq-field">Test suite<select aria-label="Test suite" key={string(editor?.id)} name="suite" value={string(selectedSuite.id)} onChange={event=>{setRunSuite(event.target.value);setSelectedCases([]);}}>{suites.map((item)=><option key={string(item.id)} value={string(item.id)}>{item.name}</option>)}</select></label>
@@ -260,7 +260,7 @@ export function CommercialWorkspace() {
         <Field label="Profiles" name="profiles" options={["both","desktop","mobile"]} value="both"/>
       </details>}
       {selectedCases.length>0 && <p>{selectedCases.length} cases selected <button type="button" className="cq-link" onClick={()=>setSelectedCases([])}>Clear selection</button></p>}
-    </Form>;
+    </Form></>;
   };
 
   return <div className="cq-shell">
@@ -354,7 +354,10 @@ export function CommercialWorkspace() {
             <Form key={string(editor?.id)} onSubmit={async(form)=>{
               const values=Object.fromEntries(form);
               let variables;
-              try { variables=JSON.parse(idOf(form,"variables")); }
+              try { variables=JSON.parse(idOf(form,"variables"));
+                if(form.get("captureEvidence")==="on")variables.CAPTURE_BROWSER_EVIDENCE="true";
+                else delete variables.CAPTURE_BROWSER_EVIDENCE;
+              }
               catch { setError("Variables must be a JSON object."); return; }
               await act("environment",{...values,id:editor?.id,variables,allowWrites:form.get("allowWrites")==="on"});
               setEditor(null);
@@ -364,6 +367,7 @@ export function CommercialWorkspace() {
               <Field label="API base URL" name="api" value={editor?.api || overview?.project.api}/>
               <Field label="Website URL" name="website" value={editor?.website || overview?.project.website}/>
               <Field label="Non-secret variables (JSON)" name="variables" value={editor?.variables || "{}"} type="textarea"/>
+              <label className="cq-check"><input type="checkbox" name="captureEvidence" defaultChecked={String(editor?.variables||"{}").includes('"CAPTURE_BROWSER_EVIDENCE":"true"')}/> Record browser screenshots and traces (may include page content and test inputs)</label>
               <label className="cq-check"><input type="checkbox" name="allowWrites" defaultChecked={Boolean(editor?.allow_writes)}/> Permit reviewed sandbox writes</label>
             </Form>
           </Panel>

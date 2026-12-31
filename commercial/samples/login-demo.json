@@ -1,0 +1,286 @@
+[
+  {
+    "id": "login-01",
+    "name": "Verify login page elements display",
+    "kind": "web",
+    "approved": false,
+    "steps": [
+      {
+        "action": "goto",
+        "path": "/login"
+      },
+      {
+        "action": "visible",
+        "target": {
+          "role": "heading",
+          "name": "Login Page"
+        }
+      },
+      {
+        "action": "fieldVisible",
+        "label": "Username"
+      },
+      {
+        "action": "fieldVisible",
+        "label": "Password"
+      },
+      {
+        "action": "attribute",
+        "label": "Password",
+        "name": "type",
+        "value": "password"
+      },
+      {
+        "action": "visible",
+        "target": {
+          "role": "button",
+          "name": "Login"
+        }
+      }
+    ]
+  },
+  {
+    "id": "login-02",
+    "name": "Verify successful login with valid credentials",
+    "kind": "web",
+    "approved": false,
+    "steps": [
+      {
+        "action": "goto",
+        "path": "/login"
+      },
+      {
+        "action": "fill",
+        "label": "Username",
+        "value": "tomsmith"
+      },
+      {
+        "action": "fill",
+        "label": "Password",
+        "value": "SuperSecretPassword!"
+      },
+      {
+        "action": "click",
+        "target": {
+          "role": "button",
+          "name": "Login"
+        }
+      },
+      {
+        "action": "url",
+        "path": "/secure"
+      },
+      {
+        "action": "visible",
+        "target": {
+          "role": "heading",
+          "name": "Secure Area"
+        }
+      },
+      {
+        "action": "text",
+        "target": {
+          "role": "region",
+          "name": "Messages"
+        },
+        "value": "You logged into a secure area!"
+      },
+      {
+        "action": "visible",
+        "target": {
+          "role": "link",
+          "name": "Logout"
+        }
+      }
+    ]
+  },
+  {
+    "id": "login-03",
+    "name": "Verify login attempt with non-existent username",
+    "kind": "web",
+    "approved": false,
+    "steps": [
+      {
+        "action": "goto",
+        "path": "/login"
+      },
+      {
+        "action": "fill",
+        "label": "Username",
+        "value": "nonexistent-user"
+      },
+      {
+        "action": "fill",
+        "label": "Password",
+        "value": "SuperSecretPassword!"
+      },
+      {
+        "action": "click",
+        "target": {
+          "role": "button",
+          "name": "Login"
+        }
+      },
+      {
+        "action": "url",
+        "path": "/login"
+      },
+      {
+        "action": "text",
+        "target": {
+          "role": "region",
+          "name": "Messages"
+        },
+        "value": "Your username is invalid!"
+      }
+    ]
+  },
+  {
+    "id": "login-04",
+    "name": "Verify login attempt with incorrect password",
+    "kind": "web",
+    "approved": false,
+    "steps": [
+      {
+        "action": "goto",
+        "path": "/login"
+      },
+      {
+        "action": "fill",
+        "label": "Username",
+        "value": "tomsmith"
+      },
+      {
+        "action": "fill",
+        "label": "Password",
+        "value": "WrongPassword!"
+      },
+      {
+        "action": "click",
+        "target": {
+          "role": "button",
+          "name": "Login"
+        }
+      },
+      {
+        "action": "url",
+        "path": "/login"
+      },
+      {
+        "action": "text",
+        "target": {
+          "role": "region",
+          "name": "Messages"
+        },
+        "value": "Your password is invalid!"
+      }
+    ]
+  },
+  {
+    "id": "login-05",
+    "name": "Verify login attempt with empty credentials",
+    "kind": "web",
+    "approved": false,
+    "steps": [
+      {
+        "action": "goto",
+        "path": "/login"
+      },
+      {
+        "action": "click",
+        "target": {
+          "role": "button",
+          "name": "Login"
+        }
+      },
+      {
+        "action": "url",
+        "path": "/login"
+      },
+      {
+        "action": "text",
+        "target": {
+          "role": "region",
+          "name": "Messages"
+        },
+        "value": "Your username is invalid!"
+      }
+    ]
+  },
+  {
+    "id": "login-06",
+    "name": "Verify user logout returns to login page",
+    "kind": "web",
+    "approved": false,
+    "steps": [
+      {
+        "action": "goto",
+        "path": "/login"
+      },
+      {
+        "action": "fill",
+        "label": "Username",
+        "value": "tomsmith"
+      },
+      {
+        "action": "fill",
+        "label": "Password",
+        "value": "SuperSecretPassword!"
+      },
+      {
+        "action": "click",
+        "target": {
+          "role": "button",
+          "name": "Login"
+        }
+      },
+      {
+        "action": "url",
+        "path": "/secure"
+      },
+      {
+        "action": "click",
+        "target": {
+          "role": "link",
+          "name": "Logout"
+        }
+      },
+      {
+        "action": "url",
+        "path": "/login"
+      },
+      {
+        "action": "text",
+        "target": {
+          "role": "region",
+          "name": "Messages"
+        },
+        "value": "You logged out of the secure area!"
+      }
+    ]
+  },
+  {
+    "id": "login-07",
+    "name": "Verify direct access to secure page redirects unauthenticated user",
+    "kind": "web",
+    "approved": false,
+    "steps": [
+      {
+        "action": "goto",
+        "path": "/secure"
+      },
+      {
+        "action": "url",
+        "path": "/login"
+      },
+      {
+        "action": "text",
+        "target": {
+          "role": "region",
+          "name": "Messages"
+        },
+        "value": "You must login to view the secure area!"
+      }
+    ]
+  }
+]

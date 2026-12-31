@@ -92,3 +92,11 @@ test("browser drafts accept documented login fill/click and message-region asser
  assert.equal(readDesignDraft({cases:[{testcase:changed,evidence:source}],gaps:[]},source,'web','document-grounded').cases.length,0);
  assert.throws(()=>readDesignDraft({cases:[{...testcase,steps:[{action:'eval',script:'arbitrary'}]}]},source,'web','functional'),/runner schema/);
 });
+
+test('exact accessible names tolerate only surrounding font icons and whitespace',async()=>{
+ const {accessibleName}=await import('../../src/lib/commercial/runner');
+ assert.ok(accessibleName('Login').test('\uf090 Login'));
+ assert.ok(accessibleName('Logout').test(' \uf08b Logout '));
+ for(const wrong of ['Not Login','Login now','sLogin','Logout'])assert.ok(!accessibleName('Login').test(wrong));
+ assert.ok(accessibleName('A+B?').test('A+B?'));
+});

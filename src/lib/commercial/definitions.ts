@@ -48,6 +48,9 @@ const locator = z.object({ role:z.enum(["button","link","heading","textbox","che
 
 const webStep = z.discriminatedUnion("action", [
   z.object({ action:z.literal("goto"), path:z.string().min(1).max(2048) }),
+  z.object({ action:z.literal("url"), path:z.string().min(1).max(2048) }),
+  z.object({ action:z.literal("fieldVisible"), label:field }),
+  z.object({ action:z.literal("attribute"), label:field, name:z.literal("type"), value:z.string().min(1).max(64) }),
   z.object({ action:z.literal("click"), target:locator }),
   z.object({ action:z.literal("fill"), label:field, value:z.string().max(2048) }),
   z.object({ action:z.literal("visible"), target:locator }),
@@ -57,7 +60,7 @@ const webStep = z.discriminatedUnion("action", [
 export const webCaseSchema = z.union([
   z.object({ ...basicCase,kind:z.literal("web"),scenario:z.enum(["login","search","details","cart","checkout","order","payment","history","refund","availability"]) }).strict(),
   z.object({ ...basicCase,kind:z.literal("web"),steps:z.array(webStep).min(2).max(35) }).strict().refine((test) =>
-    test.steps[0].action === "goto" && test.steps.some((step)=>step.action==="visible" || step.action==="text"),
+    test.steps[0].action === "goto" && test.steps.some((step)=>["visible","text","url","attribute","fieldVisible"].includes(step.action)),
   "Browser cases must start with navigation and include an assertion."),
 ]);
 
