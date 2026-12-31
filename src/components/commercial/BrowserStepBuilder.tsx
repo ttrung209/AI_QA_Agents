@@ -33,6 +33,7 @@ export function BrowserStepBuilder({cases,onChange}:{cases:TestDefinition[];onCh
     <div className="cq-toolbar"><label className="cq-field">Browser scenario<select value={chosen} onChange={e=>{setChosen(e.target.value);setError("");}}><option value="">Select scenario</option>{cases.filter(test=>test.kind==="web"&&"steps" in test).map(test=><option key={test.id} value={test.id}>{test.name}</option>)}</select></label>
       <button className="cq-button secondary" type="button" onClick={add}>Add browser scenario</button></div>
     {current && <>
+      <button type="button" className="cq-link" onClick={()=>{onChange(cases.filter(test=>test.id!==current.id));setChosen("");setError("")}}>Remove scenario</button>
       <label className="cq-field">Scenario name<input value={current.name} onChange={e=>update({...current,name:e.target.value})}/></label>
       {current.steps.map((step,index)=>{
         const replace=(value:Step)=>update({...current,steps:current.steps.map((item,i)=>i===index?value:item)});

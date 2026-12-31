@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Activity, BookOpen, CalendarClock, ClipboardList, FileText, FlaskConical, Gauge, Layers3, LogOut, Menu, Network, Plug, Plus, Settings2 } from "lucide-react";
-import type { Result, TestDefinition } from "@/lib/commercial/definitions";
+import { caseSchema, type Result, type TestDefinition } from "@/lib/commercial/definitions";
 import { RequirementsEditor } from "./RequirementsEditor";
 import { SecurityPosture } from "./SecurityPosture";
 import { PerformancePanel } from "./PerformancePanel";
@@ -37,8 +37,8 @@ async function request(path:string,body?:unknown,headers:Record<string,string>={
   return data;
 }
 
-function Panel({title,children,control}:{title:string;children:ReactNode;control?:ReactNode}) {
-  return <section className="cq-panel"><div className="cq-panel-header"><h2>{title}</h2>{control}</div>{children}</section>;
+function Panel({title,children,control,id}:{title:string;children:ReactNode;control?:ReactNode;id?:string}) {
+  return <section id={id} className="cq-panel"><div className="cq-panel-header"><h2>{title}</h2>{control}</div>{children}</section>;
 }
 function Button({children,onClick,secondary=false,disabled=false}:{children:ReactNode;onClick?:()=>void;secondary?:boolean;disabled?:boolean}) {
   return <button type={onClick ? "button" : "submit"} className={secondary ? "cq-button secondary" : "cq-button"} onClick={onClick} disabled={disabled}>{children}</button>;
@@ -49,16 +49,20 @@ function Field({name,label,value="",type="text",options,required=false}:{name:st
   </select> : type==="textarea" ? <textarea name={name} defaultValue={string(value)} required={required} rows={3}/> :
     <input name={name} type={type} defaultValue={string(value)} required={required}/>}</label>;
 }
-function Form({children,onSubmit,label="Save"}:{children:ReactNode;onSubmit:(data:FormData)=>Promise<void>;label?:string}) {
+function Form({children,onSubmit,label="Save",successMessage=""}:{children:ReactNode;onSubmit:(data:FormData)=>Promise<void>;label?:string;successMessage?:string}) {
   const [busy,setBusy]=useState(false);
+  const [feedback,setFeedback]=useState("");
+  const [failed,setFailed]=useState(false);
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
-    try { await onSubmit(new FormData(event.currentTarget)); } catch { /* the parent displays the operation error */ }
+    setFeedback("");setFailed(false);
+    try { await onSubmit(new FormData(event.currentTarget));setFeedback(successMessage); }
+    catch (error) {setFailed(true);setFeedback(error instanceof Error?error.message:"Save failed. Try again.");}
     finally { setBusy(false); }
   }
-  return <form className="cq-form" onSubmit={submit}>{children}<div><Button disabled={busy}>{busy ? "Working…" : label}</Button></div></form>;
+  return <form className="cq-form" onSubmit={submit} onInvalid={event=>{setFailed(true);setFeedback((event.target as HTMLInputElement).validationMessage||"Complete the required fields.")}}>{children}<div><Button disabled={busy}>{busy ? "Working…" : label}</Button></div>{feedback&&<p role={failed?"alert":"status"} className={failed?"cq-error":"cq-muted"}>{feedback}</p>}</form>;
 }
 
 function Login({onSession}:{onSession:()=>Promise<void>}) {
@@ -429,6 +433,11 @@ export function CommercialWorkspace() {
             </details>}
             {draftCases.length > 0 && <fieldset className="cq-choices">
               <legend>Approve cases for execution</legend>
+              <div className="cq-toolbar">
+                <Button secondary disabled={draftCases.every(test=>test.approved===true)} onClick={()=>setDraft(JSON.stringify(draftCases.map(test=>({...test,approved:true})),null,2))}>Approve all</Button>
+                <Button secondary disabled={draftCases.every(test=>!test.approved)} onClick={()=>setDraft(JSON.stringify(draftCases.map(test=>({...test,approved:false})),null,2))}>Unapprove all</Button>
+                <span role="status">{draftCases.filter(test=>test.approved).length} / {draftCases.length} approved</span>
+              </div>
               {draftCases.map((test,index)=><div key={index}>
                 <label className="cq-check">
                   <input type="checkbox" checked={test?.approved===true} disabled={!test || typeof test!=="object"} onChange={event=>{
@@ -449,13 +458,21 @@ export function CommercialWorkspace() {
               <label className="cq-field">Structured test cases<textarea rows={11} spellCheck={false} className="cq-code" value={draft} onChange={event=>setDraft(event.target.value)}/></label>
               <p className="cq-muted">Use <code>{"{{var:name}}"}</code> for variables and <code>{"{{secret:name}}"}</code> for credential references.</p>
             </details>
-            <Form key={string(editor?.id)} label="Save suite" onSubmit={async(form)=>{
+            <Form key={string(editor?.id)} label="Save suite" successMessage="Suite saved. Choose an environment and run it in Run tests." onSubmit={async(form)=>{
               let cases:TestDefinition[];
               try { cases=JSON.parse(draft); }
-              catch { setError("Test definitions must be valid JSON.");return; }
+              catch { throw new Error("Test definitions must be valid JSON. Open Advanced JSON editor to correct them."); }
+              if(!Array.isArray(cases)||!cases.length)throw new Error("Add at least one test case before saving.");
+              if(cases.length>100)throw new Error("A suite can contain at most 100 cases.");
+              for(const [index,test] of cases.entries()){
+                if(!caseSchema.safeParse(test).success)throw new Error("Case "+(index+1)+" is invalid. Select it in Browser scenario and check its steps, or correct it in Advanced JSON editor. Fill in any empty labels or expected values.");
+              }
+              if(new Set(cases.map(test=>test.id)).size!==cases.length)throw new Error("Test IDs must be unique. Correct duplicate IDs in Advanced JSON editor.");
               const result=await act("suite",{...Object.fromEntries(form),id:editor?.id,cases});
               setSelectedCases([]);setRunSuite(result.id);
               setEditor({id:result.id,cases:JSON.stringify(cases),name:idOf(form,"name"),tag:idOf(form,"tag"),kind:idOf(form,"kind")});
+              setMessage("Suite saved. Choose an environment in Run tests below.");
+              requestAnimationFrame(()=>document.getElementById("suite-run-tests")?.scrollIntoView({behavior:"smooth",block:"start"}));
             }}>
               <div className="cq-fields">
                 <Field name="name" label="Suite name" required value={editor?.name}/>
@@ -475,7 +492,7 @@ export function CommercialWorkspace() {
                 onChange={(event)=>setSelectedCases(current=>event.target.checked?[...current,test.id]:current.filter((item)=>item!==test.id))}/>{test.name}</label>)}
             </div></details>}
           </Panel>}
-          {draft && editor?.id && <Panel title="Run tests">{beginRun()}</Panel>}
+          {draft && <Panel id="suite-run-tests" title="Run tests">{editor?.id ? <><p role="status">Suite saved. Ready to choose an environment and run approved cases.</p>{beginRun()}</> : <p>Save this draft as a suite first. After saving, choose an environment here and click Run suite.</p>}</Panel>}
         </>}
 
         {tab==="Test Results" && <>
