@@ -20,7 +20,7 @@ write('INSERT INTO project_requirements VALUES(?,?) ON CONFLICT(project_id) DO U
 rememberRequirement(projectId,source);
 write("INSERT INTO project_design_skills VALUES(?,'document-grounded') ON CONFLICT(project_id) DO UPDATE SET skill=excluded.skill",projectId);
 const envPrior=get<{id:string}>("SELECT id FROM environments WHERE project_id=? AND name='The Internet sandbox'",projectId);
-const environmentId=saveEnvironment(project,environmentSchema.parse({id:envPrior?.id,name:'The Internet sandbox',kind:'custom',api:'',website:'https://the-internet.herokuapp.com',variables:{CAPTURE_BROWSER_EVIDENCE:'true'},allowWrites:true}));
+const environmentId=saveEnvironment(project,environmentSchema.parse({id:envPrior?.id,projectId,name:'The Internet sandbox',kind:'custom',api:'',website:'https://the-internet.herokuapp.com',variables:{CAPTURE_BROWSER_EVIDENCE:'true'},allowWrites:true}));
 const raw=JSON.parse(readFileSync('commercial/samples/login-demo.json','utf8')) as TestDefinition[];
 const cases=linkedDrafts(source,raw.map((test,i)=>({...test,approved:true,sourceEvidence:source.split('\n').find(line=>line.startsWith('AC-'+String(i+1).padStart(2,'0')+':'))})));
 const suitePrior=get<{id:string}>("SELECT id FROM suites WHERE project_id=? AND name='Login smoke — verified'",projectId);
