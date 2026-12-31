@@ -273,7 +273,7 @@ async function functionalSteps(page:Page,test:Extract<WebCase,{steps:unknown}>,e
     onStep?.(index+1);
     if (step.action==="goto") {
       const base=environment.website || origin;
-      await page.goto(resolveTarget(interpolate(step.path,variables,environment.id),base).href);
+      await page.goto(resolveTarget(interpolate(step.path,variables,environment.id),base).href,{waitUntil:"domcontentloaded"});
     } else if (step.action==="url") {
       const expected=resolveTarget(interpolate(step.path,variables,environment.id),environment.website || origin);
       await page.waitForURL(url=>url.href===expected.href);
@@ -377,7 +377,7 @@ export async function runBrowser(runId: string, tests: WebCase[], profiles: ("de
             if (capture) await context.tracing.start({screenshots:true,snapshots:true});
             const page = await context.newPage();
             page.setDefaultTimeout(3200);
-            page.setDefaultNavigationTimeout(12_000);
+            page.setDefaultNavigationTimeout(30_000);
             const file = `${test.id}-${profile}`;
             let passed = false;
             let failureStep = 0;
