@@ -1,3 +1,4 @@
+import { credentialStatus,saveCredential,removeCredential,enqueueDraft,draftJobStatus } from "@/lib/commercial/ai-draft-jobs";
 import { AIProviderError } from "@/lib/ai-provider-error";
 import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -80,7 +81,9 @@ export async function GET(request:Request,context:Context) {
     const actor=actorFor(request);
     const params=new URL(request.url).searchParams;
     if (action === "session") return json({actor,githubRunner:actor.role==="admin" && Boolean(process.env.QA_PLAYWRIGHT_TOKEN?.trim()),projects:listProjects()});
+    if(action==="ai-credentials"){requireAdmin(actor);return json(credentialStatus(actor.id))}
     const project=getProject(actor,key.parse(params.get("project")));
+    if(action==="ai-draft-job"){requireAdmin(actor);return json({job:draftJobStatus(actor.id,project.id)})}
     if (action==="repository") {requireAdmin(actor);return json({snapshot:snapshotInfo(project.id)});}
     if (action==="skills") return json({skill:projectDesignSkill(project.id)});
     if (action==="requirements") {
@@ -195,8 +198,11 @@ export async function POST(request:Request,context:Context) {
     }
     if (action==="demo") return json({id:seedDemo(actor)});
 
+    if(action==="ai-credentials")return json(saveCredential(actor.id,input.provider,request.headers.get("x-ai-api-key")));
+    if(action==="ai-credentials-remove")return json(removeCredential(actor.id,input.provider));
     const project=getProject(actor,key.parse(input.projectId));
     let result:unknown={ok:true};
+    if(action==="ai-draft-job")return json({job:enqueueDraft(actor.id,project.id,input,request.headers)},202);
     switch (action) {
       case "skills": {
         const skill=designSkillSchema.parse(input.skill);

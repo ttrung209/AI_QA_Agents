@@ -1,3 +1,4 @@
+import { processDraftJob } from "../src/lib/commercial/ai-draft-jobs";
 import { setTimeout as pause } from "node:timers/promises";
 import { bootstrapAdmin } from "../src/lib/commercial/auth";
 import { all, audit, get, id, now, transaction, write } from "../src/lib/commercial/db";
@@ -120,6 +121,9 @@ async function main() {
     await bootstrapAdmin(process.env.QA_ADMIN_EMAIL,process.env.QA_ADMIN_PASSWORD);
   }
   console.log("QA.AI commercial worker ready.");
+  let drafting=false;
+  const draftTick=()=>{if(drafting)return;drafting=true;void processDraftJob().catch(()=>console.error("AI draft worker failed.")).finally(()=>{drafting=false})};
+  setInterval(draftTick,1500);draftTick();
   while (true) {
     try { await tick(); }
     catch { console.error("Commercial worker tick failed. Check database availability and configuration."); }

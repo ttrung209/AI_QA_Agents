@@ -15,7 +15,7 @@ DURABLE = ("customers", "users", "invitations", "memberships", "projects",
            "requirement_revisions", "ai_generation_events", "correlated_defects",
            "defect_evidence", "ci_requests", "ai_eval_runs", "repository_snapshots",
            "repository_files", "ai_request_usage", "reviewed_eval_datasets",
-           "reviewed_eval_comparisons")
+           "reviewed_eval_comparisons", "ai_credentials", "ai_draft_jobs")
 
 def durable_evidence(db):
     present = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}

@@ -21,7 +21,7 @@ test("isolated backup drill preserves data and detects missing evidence",async()
   const target=join(dir,"backup");
   execFileSync(process.execPath,["--import","tsx","commercial/ops/manage.ts","backup",target],{env:process.env});
   const summary=await verifyBackup(target);
-  assert.equal(summary.integrity,"ok");assert.equal(summary.schemaVersion,7);assert.equal(summary.referencedArtifacts,1);
+  assert.equal(summary.integrity,"ok");assert.equal(summary.schemaVersion,8);assert.equal(summary.referencedArtifacts,1);
   assert.equal(summary.counts.runs,1);
   assert.equal(all("SELECT id FROM runs").length,1);assert.ok(getProject(actor,project));
   unlinkSync(join(target,"artifacts",run,"fixture.png"));

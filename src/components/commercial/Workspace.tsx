@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Activity, BookOpen, CalendarClock, ClipboardList, FileText, FlaskConical, Gauge, Layers3, LogOut, Menu, Network, Plug, Plus, Settings2 } from "lucide-react";
 import type { Result, TestDefinition } from "@/lib/commercial/definitions";
+import { RequirementsEditor } from "./RequirementsEditor";
 import { SecurityPosture } from "./SecurityPosture";
 import { PerformancePanel } from "./PerformancePanel";
 import { CoveragePanel, FailurePanel, GatePanel, AIMetricsPanel } from "./IntelligencePanels";
@@ -12,7 +13,7 @@ import { ApiRequestBuilder } from "./ApiRequestBuilder";
 import type { ReportData } from "@/lib/commercial/report";
 
 type RecordData = Record<string, string | number | boolean | undefined>;
-type Session = { actor: { email:string; role:"admin" }; projects:RecordData[] };
+type Session = { actor: { id:string; email:string; role:"admin" }; projects:RecordData[] };
 type Overview = {
   project:RecordData; environments:RecordData[]; suites:RecordData[]; schedules:RecordData[];
   reports:RecordData[]; defects:(RecordData & {evidence?:{run_id:string;case_id:string;profile:string}[]})[]; data:ReportData;
@@ -93,101 +94,6 @@ const emptyRequest: TestDefinition={
   assertions:[{kind:"status",value:200}],
 };
 
-function RequirementsEditor({project,onReview}:{project:string;onReview:(kind:"api"|"web",cases:TestDefinition[],gaps:string[])=>void}) {
-  const [source,setSource]=useState<string|null>(null);
-  const [kind,setKind]=useState<"api"|"web">("api");
-  const [skill,setSkill]=useState<DesignSkill>("document-grounded");
-  const [gaps,setGaps]=useState<string[]>([]);
-  const [provider,setProvider]=useState("");
-  const [apiKey,setApiKey]=useState("");
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState("");
-  const [message,setMessage]=useState("");
-  const mounted=useRef(false);
-
-  useEffect(()=>{
-    mounted.current=true;
-    let active=true;
-    const query=new URLSearchParams({project});
-    Promise.all([request("requirements?"+query),request("skills?"+query)]).then(([requirement,config])=>{
-      if (active) {setSource(requirement.source);setSkill(config.skill);}
-    }).catch(failure=>{ if (active) setError(failure.message); });
-    return ()=>{ active=false; mounted.current=false; };
-  },[project]);
-
-  async function save(generate:boolean) {
-    if (source===null || busy) return;
-    setBusy(true);
-    setError("");
-    setMessage("");
-    setGaps([]);
-    try {
-      await request("requirements",{projectId:project,source});
-      await request("skills",{projectId:project,skill});
-      if (!mounted.current) return;
-      if (generate) {
-        const credentials:Record<string,string>=provider ? {"x-ai-provider":provider,"x-ai-api-key":apiKey.trim()} : {};
-        const result=await request("ai-drafts",{projectId:project,source,kind},credentials);
-        if (mounted.current) {
-          if (result.cases.length) onReview(kind,result.cases,result.gaps ?? []);
-          else {setGaps(result.gaps ?? []);setMessage("No executable cases were generated. Review the requirement gaps below and try again.");}
-        }
-      } else setMessage("Requirement saved to this project.");
-    } catch (failure) {
-      if (mounted.current) setError((failure as Error).message);
-    } finally {
-      if (mounted.current) setBusy(false);
-    }
-  }
-
-  return <Panel title="Draft tests">
-    {error && <p role="alert" className="cq-error">{error}</p>}
-    {message && <p role="status" className="cq-muted">{message}</p>}
-    <label className="cq-field">Test design skill<select value={skill} disabled={busy} onChange={event=>setSkill(event.target.value as DesignSkill)}>
-      <option value="document-grounded">Document-backed test design</option><option value="functional">Functional draft</option>
-    </select></label>
-    {gaps.length>0 && <ul>{gaps.map((gap,index)=><li key={index}>{gap}</li>)}</ul>}
-    {source===null ? (!error && <p>Loading requirement…</p>) : <div className="cq-form">
-      <label className="cq-field">Requirement<textarea rows={7} placeholder="Paste the requirement or acceptance criteria…" maxLength={24000} value={source} disabled={busy} onChange={event=>setSource(event.target.value)}/></label>
-      <details className="cq-options"><summary>Upload a document</summary><label className="cq-field">Load a text document<input type="file" accept=".txt,.md,text/plain,text/markdown" disabled={busy}
-        onChange={async event=>{
-          const input=event.currentTarget;
-          const file=input.files?.[0];
-          input.value="";
-          if (!file) return;
-          if (file.size>96_000 || !/\.(txt|md)$/i.test(file.name)) { setError("Choose a .txt or .md document under 96 KB."); return; }
-          try {
-            const content=await file.text();
-            if (content.length>24_000) {setError("Use an excerpt of 24,000 characters or fewer.");return;}
-            if (mounted.current) {setSource(content);setError("");setGaps([]);}
-          } catch {if (mounted.current) setError("The document could not be read.");}
-        }}/></label></details>
-      <label className="cq-field">Draft type<select aria-label="Draft type" value={kind} disabled={busy} onChange={event=>setKind(event.target.value==="web" ? "web" : "api")}>
-        <option value="api">API checks</option><option value="web">Playwright browser checks</option>
-      </select></label>
-      <details className="cq-options">
-        <summary>AI provider settings</summary>
-        <div className="cq-fields">
-          <label className="cq-field">AI provider<select aria-label="AI provider" value={provider} disabled={busy} onChange={event=>{setProvider(event.target.value);setApiKey("");}}>
-            <option value="">Server configuration</option><option value="gemini">Google Gemini</option>
-            <option value="openai">OpenAI</option><option value="openrouter">OpenRouter</option>
-          </select></label>
-          {provider && <label className="cq-field">AI API key<input type="password" value={apiKey} disabled={busy}
-            autoComplete="off" spellCheck={false} onChange={event=>setApiKey(event.target.value)}/></label>}
-        </div>
-        {provider && <p className="cq-muted">The key stays in this form until you leave it and is sent only when generating a draft.</p>}
-      </details>
-      <div className="cq-toolbar">
-        <Button secondary disabled={busy} onClick={()=>void save(false)}>Save requirement</Button>
-        <Button disabled={busy || !source.trim() || Boolean(provider && !apiKey.trim())} onClick={()=>void save(true)}>{busy ? "Working…" : "Generate AI draft"}</Button>
-      </div>
-      {error && <p role="alert" className="cq-error">{error}</p>}
-      {message && <p role="status">{message}</p>}
-      {busy && <p role="status">Generating draft… This can take up to two minutes.</p>}
-    </div>}
-  </Panel>;
-}
-
 function SkillsPanel({project}:{project:string}) {
   const [skill,setSkill]=useState<DesignSkill|null>(null);
   const [status,setStatus]=useState("");
@@ -244,7 +150,10 @@ export function CommercialWorkspace() {
     try {
       const data:Session=await request("session");
       setSession(data);
-      setProject(current=>data.projects.some((item)=>item.id===current) ? current : string(data.projects[0]?.id));
+      setProject(current=>{
+        let prior=current;try{prior=prior||sessionStorage.getItem("qaai.last-project:"+data.actor.id)||""}catch{}
+        return data.projects.some(item=>item.id===prior)?prior:string(data.projects[0]?.id);
+      });
     } catch { setSession(null); }
   },[]);
   const query=useCallback(()=>{
@@ -293,10 +202,27 @@ export function CommercialWorkspace() {
       return result;
     } catch (failure) { setError((failure as Error).message); throw failure; }
   };
+  const reviewKey=(kind:Tab)=>"qaai.review-draft:"+session?.actor.id+":"+project+":"+(kind==="API Testing"?"api":"web");
+  const draftContext=useRef("");
+  useEffect(()=>{
+    if(!session||!project||!isTests(tab))return;
+    const context=reviewKey(tab);
+    if(draftContext.current!==context){
+      draftContext.current=context;
+      try{const saved=JSON.parse(sessionStorage.getItem(context)||"null");if(saved){setDraft(saved.draft||"");setReviewGaps(saved.gaps||[]);return}}catch{}
+      return;
+    }
+    if(draft)try{sessionStorage.setItem(context,JSON.stringify({draft,gaps:reviewGaps}))}catch{}
+  },[draft,reviewGaps,project,session?.actor.id,tab]);
   function select(next:Tab) {
-    setTab(next);setMenu(false);setEditor(null);setRunSuite("");setImpactPaths("");setImpactRevision("");setImpactNote("");setDraft("");setSelectedCases([]);setError("");setMessage("");setReviewGaps([]);setReportPreview(null);
+    if(session&&project&&isTests(tab)&&draft)try{sessionStorage.setItem(reviewKey(tab),JSON.stringify({draft,gaps:reviewGaps}))}catch{}
+    let recovered:{draft:string;gaps:string[]}|null=null;
+    if(isTests(next))try{recovered=JSON.parse(sessionStorage.getItem(reviewKey(next))||"null")}catch{}
+    draftContext.current=isTests(next)?reviewKey(next):"";
+    setTab(next);setMenu(false);setEditor(null);setRunSuite("");setImpactPaths("");setImpactRevision("");setImpactNote("");setDraft(recovered?.draft||"");setSelectedCases([]);setError("");setMessage("");setReviewGaps(recovered?.gaps||[]);setReportPreview(null);
   }
   function changeProject(value:string) {
+    try{if(session)sessionStorage.setItem("qaai.last-project:"+session.actor.id,value)}catch{}
     setOverview(null);setProject(value);setOpened("");setRun(null);setFilter(defaultFilters);
     select("Overview");
   }
@@ -463,7 +389,7 @@ export function CommercialWorkspace() {
           <Panel title="Select a project"><p>Select a project to manage its test design skill.</p></Panel>)}
 
         {admin && tab==="Requirements & AI" && (project
-          ? <><RequirementsEditor key={project} project={project} onReview={(kind,cases,gaps)=>{
+          ? <><RequirementsEditor key={session.actor.id+project} actor={session.actor.id} project={project} onReview={(kind,cases,gaps)=>{
             select(kind==="api" ? "API Testing" : "Web Automation");
             setDraft(JSON.stringify(cases,null,2));
             setReviewGaps(gaps);
@@ -494,7 +420,7 @@ export function CommercialWorkspace() {
               <Field name="source" label="Document or requirements" type="textarea" value={overview?.project.specification} required/>
             </Form>
           </details>}
-          {draft && <Panel title="Review suite" control={<Button secondary onClick={()=>select(tab)}>Back to suites</Button>}>
+          {draft && <Panel title="Review suite" control={<Button secondary onClick={()=>{select(tab);setDraft("");}}>Back to suites</Button>}>
             {reviewGaps.length>0 && <details open><summary>Missing details in the source</summary><ul>
               {reviewGaps.map((gap,index)=><li key={index}>{gap}</li>)}
             </ul></details>}
