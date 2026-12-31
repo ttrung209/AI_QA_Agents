@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Activity, BookOpen, CalendarClock, ClipboardList, FileText, FlaskConical, Gauge, Layers3, LogOut, Menu, Network, Plug, Plus, Settings2 } from "lucide-react";
+import { Activity, BookOpen, CalendarClock, ClipboardList, FileText, FlaskConical, Gauge, Layers3, LogOut, Menu, Network, Plug, Plus, Settings2, Zap } from "lucide-react";
 import { caseSchema, type Result, type TestDefinition } from "@/lib/commercial/definitions";
+import { QuickTest } from "./QuickTest";
 import { RequirementsEditor } from "./RequirementsEditor";
 import { SecurityPosture } from "./SecurityPosture";
 import { PerformancePanel } from "./PerformancePanel";
@@ -13,7 +14,7 @@ import { ApiRequestBuilder } from "./ApiRequestBuilder";
 import type { ReportData } from "@/lib/commercial/report";
 
 type RecordData = Record<string, string | number | boolean | undefined>;
-type Session = { actor: { id:string; email:string; role:"admin" }; projects:RecordData[] };
+type Session = { actor: { id:string; email:string; role:"admin"|"customer" }; projects:RecordData[] };
 type Overview = {
   project:RecordData; environments:RecordData[]; suites:RecordData[]; schedules:RecordData[];
   reports:RecordData[]; defects:(RecordData & {evidence?:{run_id:string;case_id:string;profile:string}[]})[]; data:ReportData;
@@ -82,7 +83,7 @@ function Login({onSession}:{onSession:()=>Promise<void>}) {
 }
 
 const NAV = [
-  ["Overview","Overview",Gauge],["Requirements","Requirements & AI",ClipboardList],
+  ["Quick test","Quick test",Zap],["Overview","Overview",Gauge],["Requirements","Requirements & AI",ClipboardList],
   ["Tests","Web Automation",FlaskConical],["Results","Test Results",Activity],["Reports","Reports",FileText],
 ] as const;
 const TOOLS = [
@@ -127,7 +128,7 @@ function SkillsPanel({project}:{project:string}) {
 
 export function CommercialWorkspace() {
   const [session,setSession]=useState<Session|null>();
-  const [tab,setTab]=useState<Tab>("Overview");
+  const [tab,setTab]=useState<Tab>("Quick test");
   const [menu,setMenu]=useState(false);
   const [project,setProject]=useState("");
   const [overview,setOverview]=useState<Overview|null>(null);
@@ -154,9 +155,10 @@ export function CommercialWorkspace() {
     try {
       const data:Session=await request("session");
       setSession(data);
+      if(data.actor.role!=="admin")setTab(current=>current==="Quick test"?"Overview":current);
       setProject(current=>{
         let prior=current;try{prior=prior||sessionStorage.getItem("qaai.last-project:"+data.actor.id)||""}catch{}
-        return data.projects.some(item=>item.id===prior)?prior:string(data.projects[0]?.id);
+        return data.projects.some(item=>item.id===prior)?prior:string(data.projects.find(item=>!item.demo&&item.status==="active")?.id||data.projects[0]?.id);
       });
     } catch { setSession(null); }
   },[]);
@@ -228,7 +230,7 @@ export function CommercialWorkspace() {
   function changeProject(value:string) {
     try{if(session)sessionStorage.setItem("qaai.last-project:"+session.actor.id,value)}catch{}
     setOverview(null);setProject(value);setOpened("");setRun(null);setFilter(defaultFilters);
-    select("Overview");
+    select(admin?"Quick test":"Overview");
   }
   function openRun(id:string) { setOpened(id);setRun(null);select("Test Results"); }
   const idOf=(form:FormData,name:string)=>string(form.get(name));
@@ -267,7 +269,7 @@ export function CommercialWorkspace() {
     <aside id="qa-navigation" className={menu ? "cq-sidebar opened" : "cq-sidebar"}>
       <div className="cq-brand">QA<span>.AI</span></div>
       <nav aria-label="QA Workspace">
-        {NAV.map(([label,key,Icon])=><button type="button" key={key} aria-current={activeNav===key ? "page" : undefined}
+        {NAV.filter(([,key])=>admin||key!=="Quick test").map(([label,key,Icon])=><button type="button" key={key} aria-current={activeNav===key ? "page" : undefined}
           onClick={()=>{if (tab===key) setMenu(false); else select(key);}}><Icon size={17}/>{label}</button>)}
       </nav>
       <details className="cq-sidebar-tools">
@@ -297,6 +299,7 @@ export function CommercialWorkspace() {
         {["Test Results","Bugs","Schedules"].includes(tab) && <div className="cq-switcher" role="group" aria-label="Run management">
           {([["Test Results","Executions"],["Bugs","Defects"],["Schedules","Schedules"]] as const).map(([target,label])=><button key={target} type="button" aria-pressed={tab===target} onClick={()=>select(target)}>{label}</button>)}
         </div>}
+        {admin && tab==="Quick test" && <QuickTest key={session.actor.id+project} actor={session.actor.id} project={project} overview={overview?.project.id===project?overview:null} onActivate={async id=>{await loadSession();changeProject(id);}} onResults={openRun}/>}
         {tab==="Overview" && <>
           <Panel title={string(overview?.project.name) || "QA Workspace"}>
             <div className="cq-toolbar">

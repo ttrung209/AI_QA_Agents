@@ -9,7 +9,7 @@ async function api(path:string,body?:unknown,headers:Record<string,string>={}){
  const res=await fetch('/api/commercial/'+path,body===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)});
  const data=await res.json();if(!res.ok)throw Error(data.error||'Request failed.');return data;
 }
-export function RequirementsEditor({project,actor,onReview}:{project:string;actor:string;onReview:(kind:Kind,cases:TestDefinition[],gaps:string[])=>void}){
+export function RequirementsEditor({project,actor,onReview,quick=false}:{project:string;actor:string;quick?:boolean;onReview:(kind:Kind,cases:TestDefinition[],gaps:string[])=>void}){
  const key='qaai.requirement-form.v1:'+actor+':'+project;
  const [form,setForm]=useState<Form>({source:'',kind:'web',skill:'document-grounded',provider:''});
  const [ready,setReady]=useState(false),[keyValue,setKeyValue]=useState(''),[pending,setPending]=useState(false);
@@ -25,7 +25,8 @@ export function RequirementsEditor({project,actor,onReview}:{project:string;acto
   let local:Partial<Form>={};try{local=JSON.parse(sessionStorage.getItem(key)||'{}');if(local.provider===undefined)local.provider=localStorage.getItem('qaai.ai-provider:'+actor)||''}catch{}
   Promise.all([api('requirements?project='+project),api('skills?project='+project),api('ai-credentials'),api('ai-draft-job?project='+project)]).then(([req,skill,credentials,result])=>{
    if(!active)return;
-   if(!edited.current)setForm({source:typeof local.source==='string'?local.source:req.source,kind:local.kind==='api'?'api':'web',skill:local.skill==='functional'?'functional':local.skill==='document-grounded'?'document-grounded':skill.skill,provider:['gemini','openai','openrouter'].includes(local.provider||'')?local.provider!:''});
+   if(!edited.current)setForm({source:typeof local.source==='string'?local.source:req.source,kind:quick?'web':local.kind==='api'?'api':'web',skill:local.skill==='functional'?'functional':local.skill==='document-grounded'?'document-grounded':skill.skill,provider:['gemini','openai','openrouter'].includes(local.provider||'')?local.provider!:''});
+   if(quick&&!edited.current&&!local.provider&&credentials.providers.length===1)setForm(previous=>({...previous,provider:credentials.providers[0].provider}));
    setSaved(credentials.providers.map((p:{provider:string})=>p.provider));setVault(credentials.available);setJob(result.job);setReady(true);
   }).catch(e=>{if(active){setError(e.message);setReady(true)}});
   const poll=setInterval(()=>{void api('ai-draft-job?project='+project).then(data=>{if(active)setJob(data.job)}).catch(e=>{if(active)setError(e.message)})},2000);
@@ -53,10 +54,12 @@ export function RequirementsEditor({project,actor,onReview}:{project:string;acto
  const stage=job?.status==='queued'?1:job?.status==='generating'?2:job?.status==='validating'?3:4;
  const elapsed=job?Math.max(0,Math.round(((job.finished||clock)-(job.started||job.created))/1000)):0;
  const btn=(label:string,onClick:()=>void,disabled=false)=><button type="button" className="cq-button" disabled={disabled} onClick={onClick}>{label}</button>;
- return <section className="cq-panel"><div className="cq-panel-header"><h2>Draft tests</h2></div>
+ return <section className="cq-panel"><div className="cq-panel-header"><h2>{quick?"Describe your requirement":"Draft tests"}</h2></div>
   {!ready?<p>Loading requirement…</p>:<div className="cq-form">
+   <details className="cq-options" open={quick?undefined:true}><summary>{quick?'Design preferences':'Test design options'}</summary><div className="cq-form">
    <label className="cq-field">Test design skill<select aria-label="Test design skill" value={form.skill} disabled={locked} onChange={e=>update({skill:e.target.value as Skill})}><option value="document-grounded">Document-backed test design</option><option value="functional">Functional draft</option></select></label>
    <p className="cq-muted">{form.skill==='document-grounded'?'Recommended for acceptance criteria: each draft must cite the document. Unsupported details become gaps.':'Functional draft suggests cases from the requirement. Review the details and source before approving.'}</p>
+   </div></details>
    <label className="cq-field">Requirement<textarea aria-label="Requirement" rows={9} value={form.source} maxLength={24000} disabled={locked} onChange={e=>update({source:e.target.value})}/></label>
    <p className="cq-muted">Unsaved text and choices stay in this browser tab for this project. Generated results are saved on the server.</p>
    <details className="cq-options"><summary>Upload a document</summary><label className="cq-field">Load a text document<input type="file" accept=".txt,.md,text/plain,text/markdown" disabled={locked} onChange={async e=>{
@@ -64,7 +67,7 @@ export function RequirementsEditor({project,actor,onReview}:{project:string;acto
     if(file.size>96000||!(/\.(txt|md)$/i.test(file.name))){setError('Choose a .txt or .md document under 96 KB.');return}
     try{const source=await file.text();if(source.length>24000)throw Error('Use 24,000 characters or fewer.');update({source})}catch(e){setError((e as Error).message)}
    }}/></label></details>
-   <label className="cq-field">Draft type<select aria-label="Draft type" value={form.kind} disabled={locked} onChange={e=>update({kind:e.target.value as Kind})}><option value="api">API checks</option><option value="web">Playwright browser checks</option></select></label>
+   {!quick&&<label className="cq-field">Draft type<select aria-label="Draft type" value={form.kind} disabled={locked} onChange={e=>update({kind:e.target.value as Kind})}><option value="api">API checks</option><option value="web">Playwright browser checks</option></select></label>}
    <details className="cq-options"><summary>AI provider settings</summary>
     <label className="cq-field">AI provider<select aria-label="AI provider" value={form.provider} disabled={locked} onChange={e=>{update({provider:e.target.value});setKeyValue('')}}><option value="">Server configuration</option><option value="gemini">Google Gemini</option><option value="openai">OpenAI</option><option value="openrouter">OpenRouter</option></select></label>
     {form.provider&&<><p>{saved.includes(form.provider)?'✓ An encrypted API key is saved for this provider.':'No saved key for this provider.'}</p>

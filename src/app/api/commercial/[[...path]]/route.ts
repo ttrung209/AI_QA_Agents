@@ -1,3 +1,4 @@
+import {quickSetup,quickTargets,quickRun} from '@/lib/commercial/quick-test';
 import { credentialStatus,saveCredential,removeCredential,enqueueDraft,draftJobStatus } from "@/lib/commercial/ai-draft-jobs";
 import { AIProviderError } from "@/lib/ai-provider-error";
 import { readFile, stat } from "node:fs/promises";
@@ -82,8 +83,15 @@ export async function GET(request:Request,context:Context) {
     const params=new URL(request.url).searchParams;
     if (action === "session") return json({actor,githubRunner:actor.role==="admin" && Boolean(process.env.QA_PLAYWRIGHT_TOKEN?.trim()),projects:listProjects()});
     if(action==="ai-credentials"){requireAdmin(actor);return json(credentialStatus(actor.id))}
+    if(action==="quick-start"){requireAdmin(actor);return json({targets:quickTargets(actor)})}
     const project=getProject(actor,key.parse(params.get("project")));
     if(action==="ai-draft-job"){requireAdmin(actor);return json({job:draftJobStatus(actor.id,project.id)})}
+    if(action==="quick-context"){
+      requireAdmin(actor);
+      const latest=get<Run>("SELECT * FROM runs WHERE project_id=? AND kind='web' ORDER BY created DESC LIMIT 1",project.id);
+      const snapshot=latest?JSON.parse(latest.snapshot) as RunSnapshot:null;
+      return json({environmentId:latest?.environment_id||'',suiteId:latest?.suite_id||'',profiles:snapshot?.profiles||['desktop'],runId:latest?.id||''});
+    }
     if (action==="repository") {requireAdmin(actor);return json({snapshot:snapshotInfo(project.id)});}
     if (action==="skills") return json({skill:projectDesignSkill(project.id)});
     if (action==="requirements") {
@@ -197,6 +205,7 @@ export async function POST(request:Request,context:Context) {
       return json({id:projectId});
     }
     if (action==="demo") return json({id:seedDemo(actor)});
+    if (action==="quick-start") return json(quickSetup(actor,input));
 
     if(action==="ai-credentials")return json(saveCredential(actor.id,input.provider,request.headers.get("x-ai-api-key")));
     if(action==="ai-credentials-remove")return json(removeCredential(actor.id,input.provider));
@@ -204,6 +213,10 @@ export async function POST(request:Request,context:Context) {
     let result:unknown={ok:true};
     if(action==="ai-draft-job")return json({job:enqueueDraft(actor.id,project.id,input,request.headers)},202);
     switch (action) {
+      case "quick-run": {
+        throttle("runs:"+actor.id,10,60_000);
+        return json(quickRun(actor,project.id,input));
+      }
       case "skills": {
         const skill=designSkillSchema.parse(input.skill);
         write(`INSERT INTO project_design_skills VALUES (?,?)
