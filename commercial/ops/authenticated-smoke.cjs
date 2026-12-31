@@ -80,13 +80,21 @@ async function smoke(browser, profile, options, auth) {
   try {
     await verify("login", async()=>{
       assert.equal((await page.goto(origin,{waitUntil:"domcontentloaded",timeout:30000})).status(),200);
+      stage=profile+"/login/form";
       await visible(heading(page,"Sign in"));
       await page.getByLabel("Email",{exact:true}).fill(auth.email);
       await page.getByLabel("Password",{exact:true}).fill(auth.password);
+      stage=profile+"/login/submit";
+      const loginResponse=page.waitForResponse(r=>new URL(r.url()).pathname===root+"login"&&r.request().method()==="POST");
       await button(page,"Sign in").click();
+      const loginResult=await loginResponse;
+      console.log(JSON.stringify({profile,loginHttpStatus:loginResult.status()}));
+      assert.equal(loginResult.status(),200,"Login response was not successful");
+      stage=profile+"/login/overview";
       await visible(heading(page,"Overview"));
       signedIn=true;
       const picker=page.getByRole("combobox",{name:"Project",exact:true});
+      stage=profile+"/login/project";
       await picker.selectOption({label:demoLabel});
       projectId=await picker.inputValue();
       await visible(text(page,"Demo data"));
