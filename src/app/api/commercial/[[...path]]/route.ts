@@ -1,3 +1,4 @@
+import { AIProviderError } from "@/lib/ai-provider-error";
 import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import { NextResponse } from "next/server";
@@ -276,7 +277,7 @@ export async function POST(request:Request,context:Context) {
         const instruction=designPrompt(kind,skill);
         let generated;
         try { generated=await measuredAIJSON<{cases:unknown[]}>(project.id,"test-design",{provider,model,apiKey,systemInstruction:instruction,prompt:source}); }
-        catch { record("provider-error");throw new CommercialError(502,"The configured AI provider could not generate cases."); }
+        catch (error) { record("provider-error");throw new CommercialError(502,error instanceof AIProviderError ? error.message : "The AI provider request failed or timed out. Check connectivity and retry. No test draft was generated."); }
         let draft;
         try {const parsed=readDesignDraft(generated,source,kind,skill);draft={...parsed,cases:linkedDrafts(source,parsed.cases)};}
         catch (error) {record("invalid-output");throw error;}

@@ -130,7 +130,7 @@ function RequirementsEditor({project,onReview}:{project:string;onReview:(kind:"a
         const result=await request("ai-drafts",{projectId:project,source,kind},credentials);
         if (mounted.current) {
           if (result.cases.length) onReview(kind,result.cases,result.gaps ?? []);
-          else setGaps(result.gaps ?? []);
+          else {setGaps(result.gaps ?? []);setMessage("No executable cases were generated. Review the requirement gaps below and try again.");}
         }
       } else setMessage("Requirement saved to this project.");
     } catch (failure) {
@@ -181,6 +181,9 @@ function RequirementsEditor({project,onReview}:{project:string;onReview:(kind:"a
         <Button secondary disabled={busy} onClick={()=>void save(false)}>Save requirement</Button>
         <Button disabled={busy || !source.trim() || Boolean(provider && !apiKey.trim())} onClick={()=>void save(true)}>{busy ? "Working…" : "Generate AI draft"}</Button>
       </div>
+      {error && <p role="alert" className="cq-error">{error}</p>}
+      {message && <p role="status">{message}</p>}
+      {busy && <p role="status">Generating draft… This can take up to two minutes.</p>}
     </div>}
   </Panel>;
 }

@@ -1,3 +1,4 @@
+import { providerFailure } from "./ai-provider-error";
 import { GoogleGenAI } from "@google/genai";
 import { AIProvider } from "@/types/qa";
 import { providers } from "./settings";
@@ -72,7 +73,11 @@ export async function callAIText(params: AIRequest, json = false): Promise<strin
         ...(json && provider === "openai" ? { response_format: { type: "json_object" } } : {}),
       }),
     });
-    if (!response.ok) throw new Error(`${providers[provider]} returned HTTP ${response.status}. Check your key and model.`);
+    if (!response.ok) {
+      // Only use a known error code. Provider messages may echo submitted data or credentials.
+      const failure=await response.json().catch(()=>null);
+      throw providerFailure(response.status,failure?.error?.code);
+    }
     const data = await response.json();
     params.onUsage?.(parseUsage(data.usage,provider));
     text = data.choices?.[0]?.message?.content;
