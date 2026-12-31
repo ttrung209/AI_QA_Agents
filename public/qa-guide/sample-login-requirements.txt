@@ -1,0 +1,19 @@
+REQ-LOGIN-DEMO v1 — The Internet / Form Authentication
+Purpose: Verify the public training login and logout flow.
+Base URL: https://the-internet.herokuapp.com
+Login URL: /login
+Public demo account: tomsmith / SuperSecretPassword!
+
+AC-01: /login displays the heading Login Page, Username and Password inputs, and a Login button. Password input type is password.
+AC-02: Entering tomsmith and SuperSecretPassword! then clicking Login navigates to /secure, shows Secure Area and the message You logged into a secure area! A Logout link is visible.
+AC-03: Entering nonexistent-user and SuperSecretPassword! shows Your username is invalid! The user remains outside /secure.
+AC-04: Entering tomsmith and WrongPassword! shows Your password is invalid! The user remains outside /secure.
+AC-05: Submitting both fields empty shows Your username is invalid! and does not authenticate the user.
+AC-06: After successful login, clicking Logout returns to /login and shows You logged out of the secure area!
+AC-07: In a fresh browser context with no authenticated session, opening /secure redirects to /login and shows You must login to view the secure area!
+
+Execution: Start each independent test in a fresh browser context. Negative tests must assert both the error message and absence of authenticated access. Ignore whitespace and the close icon in flash messages. Use stable labels or IDs (#username, #password), the Login button and Logout link.
+Traceability: Every test must cite an AC ID from this requirement. Generate executable browser steps and assertions. Keep unverified behavior as questions.
+Out of scope: password reset, registration, MFA, account lockout, rate limits, password policy and session expiry. These are unspecified. Do not invent requirements for them.
+Mobile: Run the same functional checks with the mobile profile. Visual perfection and minimum target sizes are not defined acceptance criteria.
+Safety: Use only the published demo account. Do not perform brute force or load tests.
