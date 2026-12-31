@@ -32,7 +32,8 @@ export function QuickTest({actor,project,overview,onActivate,onResults}:{actor:s
  const [runId,setRunId]=useState(saved.runId||''),[run,setRun]=useState<Run|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [context,setContext]=useState<{environmentId:string;suiteId:string;profiles:string[];runId:string}|null>(null);
- const initialized=useRef(false),section=useRef<HTMLDivElement>(null);
+ const initialized=useRef(false),section=useRef<HTMLDivElement>(null),errorBox=useRef<HTMLParagraphElement>(null);
+ useEffect(()=>{if(error){errorBox.current?.focus({preventScroll:true});errorBox.current?.scrollIntoView({behavior:'smooth',block:'center'})}},[error]);
  const live=Boolean(overview&&!overview.project.demo&&overview.project.status==='active');
  const environments=overview?.environments.filter(e=>e.website)||[];
  const suites=overview?.suites.filter(s=>s.kind==='web'&&(()=>{try{return JSON.parse(String(s.cases)).every((c:TestDefinition)=>c.kind==='web'&&'steps'in c)}catch{return false}})())||[];
@@ -65,7 +66,7 @@ export function QuickTest({actor,project,overview,onActivate,onResults}:{actor:s
  const library=(targets.length>0&&<section className="qt-library"><div className="cq-panel-header"><div><span className="qt-eyebrow">YOUR WEBSITES</span><h2>Pick up where you left off.</h2></div><span className="cq-muted">Saved setups. No re-entry.</span></div><div className="qt-target-grid">{targets.map(t=><button className="qt-target-card" key={t.id} type="button" aria-pressed={t.id===project} disabled={busy} onClick={()=>{if(t.id===project){setShowSetup(false);go('run')}else void perform(()=>onActivate(t.id))}}><div className="qt-card-top"><Globe2 size={20}/><ArrowUpRight size={16}/></div><strong>{t.name}</strong><span className="cq-muted">{host(t.website)}</span><span className="qt-card-bottom"><span className="qt-mini-status" data-state={t.lastStatus||'New'}>{t.lastStatus||'Not run yet'}</span><span>Open workspace <ArrowRight size={13}/></span></span></button>)}</div></section>);
  return <div className="qt-workspace">
   <section className="qt-hero"><div><span className="qt-eyebrow"><Sparkles size={14}/> QUICK TEST</span><h2>Less setup.<br/><span>More testing.</span></h2><p>Your website, requirements and results.<br/> One flow. Ready for the next run.</p></div><div className="qt-orbit" aria-hidden="true"><div><Globe2 size={38}/><span>URL</span></div><span className="qt-orbit-line"/><div><CheckCircle2 size={38}/><span>Evidence</span></div></div></section>
-  {error&&<p className="cq-error" role="alert">{error}</p>}{notice&&<p className="qt-notice" role="status"><CheckCircle2 size={17}/>{notice}</p>}
+  {error&&<p className="cq-error" role="alert" tabIndex={-1} ref={errorBox}>{error}</p>}{notice&&<p className="qt-notice" role="status"><CheckCircle2 size={17}/>{notice}</p>}
   {live&&<section className="qt-target-strip"><div className="qt-site-icon"><Globe2 size={22}/></div><div><span className="qt-eyebrow">CURRENT WEBSITE</span><strong>{overview?.project.name}</strong><span className="cq-muted">{String(environment?.website||overview?.project.website)}</span></div><button type="button" className="cq-button secondary" onClick={()=>{setShowSetup(true);go('target')}}><Plus size={15}/> Another website</button></section>}
   {!live&&library}
   <div ref={section} className="qt-flow">
